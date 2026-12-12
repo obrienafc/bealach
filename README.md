@@ -13,6 +13,15 @@ Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
 
 ## Features
 
+- **Which train gets me there.** Pick two stations and see the trains leaving
+  in the next 90 minutes that actually stop at your destination, sorted by
+  when they arrive there, with live delays. Expresses that pass your station
+  are left out, and a faster later train comes first. After the last train,
+  the next ones come from the timetable.
+- **Saved journeys.** Star a pair and Bealach opens on it, the right way
+  round for the time of day: out in the morning, back in the evening.
+- **Nearest station** from your location, and a link per journey
+  (`?from=CNLLY&to=HWTHJ`). Installable to your home screen.
 - **Live positions** refreshed every 20 seconds, gliding from one report to
   the next so you can see which train went where.
 - **Delays at a glance.** Each train shows minutes late or early, its last
@@ -49,6 +58,14 @@ them along so the motion is easy to follow.
 
 ## How it works
 
+- **`/api/plan?from=CNLLY&to=HWTHJ`** reads Irish Rail's departure board for
+  the first station. The timetable (`data/rail.json`) says which of those
+  trains call at the second; the first few, and any the timetable doesn't
+  know, are checked against Irish Rail's live movements for that train,
+  which give the expected arrival. `scripts/update-rail.mjs` builds
+  `data/rail.json` and `data/stations.json` from the national GTFS timetable,
+  whose `trip_short_name` is Irish Rail's train code, and matches each GTFS
+  stop to the nearest Irish Rail station code.
 - **`/api/trains`** and **`/api/buses`** fetch the upstream feeds and return a
   compact list of vehicles. Responses are cached on the CDN for 15–20 seconds,
   so every visitor shares one upstream request. A slow or failed upstream

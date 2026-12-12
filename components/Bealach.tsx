@@ -1,9 +1,11 @@
 'use client';
 
-import { Crosshair, List, Map as MapIcon, RefreshCw, Search, X } from 'lucide-react';
+import { Crosshair, List, Map as MapIcon, RefreshCw, Route, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
+import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
+import { Planner } from './Planner';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
 import { useIsDark, useReducedMotion } from './useAppearance';
@@ -14,13 +16,6 @@ const BUSES_EVERY = 30_000;
 const LUAS_EVERY = 30_000;
 // Irish Rail refreshes about once a minute; after this long, say so.
 const STALE_AFTER = 3 * 60_000;
-
-export function delayText(delay: number | undefined) {
-  if (delay === undefined) return null;
-  if (delay === 0) return 'On time';
-  if (delay < 0) return `${-delay} min early`;
-  return `${delay} min late`;
-}
 
 function matches(v: Vehicle, q: string) {
   if (!q) return true;
@@ -40,13 +35,6 @@ function useNow(everyMs: number) {
   return now;
 }
 
-function ago(date: Date, now: number) {
-  const s = Math.max(0, Math.round((now - date.getTime()) / 1000));
-  if (s < 10) return 'just now';
-  if (s < 60) return `${s}s ago`;
-  return `${Math.round(s / 60)} min ago`;
-}
-
 function readParams() {
   const p = new URLSearchParams(location.search);
   return { selected: p.get('v'), query: p.get('q') ?? '' };
@@ -63,6 +51,8 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const [hidden, setHidden] = useState<Set<Mode>>(new Set());
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'map' | 'list'>('map');
+  // "Trains": which train gets me there. "Live map": everything moving now.
+  const [tab, setTab] = useState<'plan' | 'live'>('plan');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [follow, setFollow] = useState(false);
   // Read on first render (the map is created client-side only), so the
@@ -78,6 +68,8 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
       setFollow(true);
     }
     setQuery(query);
+    // Links to a vehicle or a search open on the live map.
+    if (selected || query) setTab('live');
   }, []);
   useEffect(() => {
     const url = new URL(location.href);
@@ -137,6 +129,15 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
     setFollow(false);
   }, []);
 
+  const trainModes = useMemo(() => new Map(trains.vehicles.map((v) => [v.label, v.mode])), [trains.vehicles]);
+  const modeOf = useCallback((code: string) => trainModes.get(code), [trainModes]);
+  const showTrain = useCallback((code: string) => {
+    setSelectedId(`train:${code}`);
+    setFollow(true);
+    // On a phone the planner covers the map, so step aside.
+    if (innerWidth < 768) setTab('live');
+  }, []);
+
   const noun = busesEnabled ? (visible.length === 1 ? 'vehicle' : 'vehicles') : visible.length === 1 ? 'train' : 'trains';
 
   return (
@@ -158,7 +159,7 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
         </a>
       </div>
 
-      <section className={`panel ${view === 'list' ? 'expanded' : ''}`} aria-label="Live services">
+      <section className={`panel ${tab === 'plan' || view === 'list' ? 'expanded' : ''}`} aria-label="Bealach">
         <header className="brand">
           <svg className="logo" viewBox="0 0 32 32" aria-hidden>
             <rect width="32" height="32" rx="8" />
@@ -172,98 +173,113 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
           </div>
         </header>
 
-        <div className="hero" aria-live="polite">
-          {failed ? (
-            <div className="state">
-              <p className="state-title">Couldn’t reach Irish Rail</p>
-              <p className="muted">{trains.error}</p>
-              <button className="button" onClick={trains.retry}>
-                <RefreshCw size={16} strokeWidth={STROKE} aria-hidden /> Try again
+        <div className="segmented tabs" role="radiogroup" aria-label="Mode">
+          <button role="radio" aria-checked={tab === 'plan'} onClick={() => setTab('plan')}>
+            <Route size={14} strokeWidth={STROKE} aria-hidden /> Trains
+          </button>
+          <button role="radio" aria-checked={tab === 'live'} onClick={() => setTab('live')}>
+            <MapIcon size={14} strokeWidth={STROKE} aria-hidden /> Live map
+          </button>
+        </div>
+
+        {tab === 'plan' ? (
+          <Planner now={now} modeOf={modeOf} onShowTrain={showTrain} />
+        ) : (
+          <>
+          <div className="hero" aria-live="polite">
+            {failed ? (
+              <div className="state">
+                <p className="state-title">Couldn’t reach Irish Rail</p>
+                <p className="muted">{trains.error}</p>
+                <button className="button" onClick={trains.retry}>
+                  <RefreshCw size={16} strokeWidth={STROKE} aria-hidden /> Try again
+                </button>
+              </div>
+            ) : loading && all.length === 0 ? (
+              <>
+                <span className="count placeholder" aria-hidden>
+                  00
+                </span>
+                <span className="muted">Finding trains…</span>
+              </>
+            ) : all.length === 0 ? (
+              <div className="state">
+                <p className="state-title">No trains running right now</p>
+                <p className="muted">Irish Rail services run from about 5:30am to midnight.</p>
+              </div>
+            ) : (
+              <>
+                <span className="count">{visible.length.toLocaleString('en-IE')}</span>
+                <span className="muted">
+                  {noun} {query ? `matching “${query.trim()}”` : 'moving now'}
+                </span>
+              </>
+            )}
+          </div>
+
+          <label className="search">
+            <Search size={16} strokeWidth={STROKE} aria-hidden />
+            <input
+              type="search"
+              placeholder={busesEnabled ? 'Route, train or station' : 'Train or station'}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Filter by route, train code or station"
+              enterKeyHint="search"
+            />
+            {query && (
+              <button className="clear" onClick={() => setQuery('')} aria-label="Clear search">
+                <X size={14} strokeWidth={STROKE} aria-hidden />
+              </button>
+            )}
+          </label>
+
+          <div className="chips" role="group" aria-label="Show services">
+            {modes.map((m) => (
+              <button
+                key={m.mode}
+                className="chip"
+                aria-pressed={!hidden.has(m.mode)}
+                onClick={() => toggle(m.mode)}
+                style={{ '--mode': m.color } as React.CSSProperties}
+              >
+                <span className="dot" aria-hidden />
+                {m.plural}
+                <span className="chip-count">{counts[m.mode]}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="panel-foot">
+            <p className={`status ${stale || trains.error ? 'warn' : ''}`}>
+              <span className="live-dot" aria-hidden />
+              {trains.error && updated
+                ? `Couldn’t refresh, showing ${ago(updated, now)}`
+                : trains.error
+                  ? 'Retrying every 20 seconds'
+                : stale && updated
+                  ? `Feed delayed, last update ${ago(updated, now)}`
+                  : updated
+                    ? `Live, updated ${ago(updated, now)}`
+                    : 'Connecting…'}
+            </p>
+            <div className="segmented" role="radiogroup" aria-label="View">
+              <button role="radio" aria-checked={view === 'map'} onClick={() => setView('map')}>
+                <MapIcon size={14} strokeWidth={STROKE} aria-hidden /> Map
+              </button>
+              <button role="radio" aria-checked={view === 'list'} onClick={() => setView('list')}>
+                <List size={14} strokeWidth={STROKE} aria-hidden /> List
               </button>
             </div>
-          ) : loading && all.length === 0 ? (
-            <>
-              <span className="count placeholder" aria-hidden>
-                00
-              </span>
-              <span className="muted">Finding trains…</span>
-            </>
-          ) : all.length === 0 ? (
-            <div className="state">
-              <p className="state-title">No trains running right now</p>
-              <p className="muted">Irish Rail services run from about 5:30am to midnight.</p>
-            </div>
-          ) : (
-            <>
-              <span className="count">{visible.length.toLocaleString('en-IE')}</span>
-              <span className="muted">
-                {noun} {query ? `matching “${query.trim()}”` : 'moving now'}
-              </span>
-            </>
-          )}
-        </div>
-
-        <label className="search">
-          <Search size={16} strokeWidth={STROKE} aria-hidden />
-          <input
-            type="search"
-            placeholder={busesEnabled ? 'Route, train or station' : 'Train or station'}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Filter by route, train code or station"
-            enterKeyHint="search"
-          />
-          {query && (
-            <button className="clear" onClick={() => setQuery('')} aria-label="Clear search">
-              <X size={14} strokeWidth={STROKE} aria-hidden />
-            </button>
-          )}
-        </label>
-
-        <div className="chips" role="group" aria-label="Show services">
-          {modes.map((m) => (
-            <button
-              key={m.mode}
-              className="chip"
-              aria-pressed={!hidden.has(m.mode)}
-              onClick={() => toggle(m.mode)}
-              style={{ '--mode': m.color } as React.CSSProperties}
-            >
-              <span className="dot" aria-hidden />
-              {m.plural}
-              <span className="chip-count">{counts[m.mode]}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="panel-foot">
-          <p className={`status ${stale || trains.error ? 'warn' : ''}`}>
-            <span className="live-dot" aria-hidden />
-            {trains.error && updated
-              ? `Couldn’t refresh, showing ${ago(updated, now)}`
-              : trains.error
-                ? 'Retrying every 20 seconds'
-              : stale && updated
-                ? `Feed delayed, last update ${ago(updated, now)}`
-                : updated
-                  ? `Live, updated ${ago(updated, now)}`
-                  : 'Connecting…'}
-          </p>
-          <div className="segmented" role="radiogroup" aria-label="View">
-            <button role="radio" aria-checked={view === 'map'} onClick={() => setView('map')}>
-              <MapIcon size={14} strokeWidth={STROKE} aria-hidden /> Map
-            </button>
-            <button role="radio" aria-checked={view === 'list'} onClick={() => setView('list')}>
-              <List size={14} strokeWidth={STROKE} aria-hidden /> List
-            </button>
           </div>
-        </div>
 
-        {view === 'list' && <VehicleList vehicles={visible} selectedId={selectedId} onSelect={(id) => {
-          setSelectedId(id);
-          setFollow(true);
-          if (innerWidth < 768) setView('map');
-        }} />}
+          {view === 'list' && <VehicleList vehicles={visible} selectedId={selectedId} onSelect={(id) => {
+            setSelectedId(id);
+            setFollow(true);
+            if (innerWidth < 768) setView('map');
+          }} />}
+          </>
+        )}
 
         <footer className="credits">
           Train data: Iarnród Éireann{busesEnabled ? '. Bus and Luas data: NTA, CC BY 4.0' : ''}.{' '}
