@@ -1,0 +1,105 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { TrainDetail, TrainStop } from '@/lib/journeys';
+
+const EVERY = 30_000;
+
+/** Every stop of one train, live where it has been and estimated where it's going. */
+export function TrainStops({ code }: { code: string }) {
+  const [detail, setDetail] = useState<TrainDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const scrolled = useRef<string | null>(null);
+
+  useEffect(() => {
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const controller = new AbortController();
+    setDetail(null);
+    setError(null);
+    async function load() {
+      try {
+        const res = await fetch(`/api/train?code=${encodeURIComponent(code)}`, { signal: controller.signal });
+        const body = (await res.json()) as TrainDetail | { error: string };
+        if (stop) return;
+        if ('error' in body) setError(body.error);
+        else {
+          setDetail(body);
+          setError(null);
+        }
+      } catch {
+        if (!stop) setError('Couldn’t load this train’s stops.');
+      }
+      if (!stop) timer = setTimeout(load, EVERY);
+    }
+    load();
+    return () => {
+      stop = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [code]);
+
+  // Bring the train's position into view once per train, not on every refresh.
+  useEffect(() => {
+    if (!detail || scrolled.current === code) return;
+    scrolled.current = code;
+    list.current?.querySelector('[data-next="true"]')?.scrollIntoView({ block: 'center' });
+  }, [detail, code]);
+
+  if (error && !detail) return <p className="card-note">{error}</p>;
+  if (!detail) return <p className="card-note">Loading stops…</p>;
+
+  const next = detail.stops.findIndex((s) => !s.passed);
+  const h = detail.history;
+  return (
+    <section className="stops" aria-label={`Stops for ${code}`}>
+      <ol className="stop-list" ref={list}>
+        {detail.stops.map((s, i) => (
+          <StopRow key={`${s.code}-${i}`} stop={s} next={i === next} />
+        ))}
+      </ol>
+      <p className="card-note stops-history">
+        {h && h.runs >= 3
+          ? `Reached ${detail.to} within 5 min on ${h.onTime} of its last ${h.runs} recorded runs. Estimates use its usual delays.`
+          : `Bealach started recording this train’s history on ${h?.since ? shortDate(h.since) : '19 Dec 2026'}. Until it has a few runs, estimates are Irish Rail’s.`}
+      </p>
+    </section>
+  );
+}
+
+function StopRow({ stop: s, next }: { stop: TrainStop; next: boolean }) {
+  const time = s.passed ? s.actual : s.estimate;
+  const late = s.passed ? s.late : s.estimateLate;
+  return (
+    <li className="stop" data-passed={s.passed} data-next={next} data-here={s.here}>
+      <span className="stop-name">
+        {s.name}
+        {s.usually !== null && Math.abs(s.usually) >= 1 && (
+          <span className="stop-usually">
+            usually {usual(s.usually)}
+            {s.usuallyRuns > 1 ? ` · ${s.usuallyRuns} runs` : ''}
+          </span>
+        )}
+      </span>
+      <span className="stop-sched">{s.sched}</span>
+      <span className={`stop-time ${late !== null && late >= 5 ? 'late' : ''}`}>
+        {time ? (
+          <>
+            {!s.passed && <span aria-label="about">≈</span>}
+            {time}
+          </>
+        ) : s.passed ? (
+          <span className="muted" aria-label="passed, time not reported">–</span>
+        ) : (
+          ''
+        )}
+      </span>
+    </li>
+  );
+}
+
+const usual = (m: number) => (m > 0 ? `${m} min late` : `${-m} min early`);
+const shortDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' });
