@@ -62,6 +62,9 @@ them along so the motion is easy to follow.
 
 ## How it works
 
+- **`recorder/`** is a Cloudflare Worker that saves every Irish Rail train's
+  scheduled and actual times to D1 each minute, building punctuality history.
+  See [recorder/README.md](recorder/README.md).
 - **Changes** are found by `lib/connections.ts` with the connection scan
   algorithm over every train running today, then a backward pass so each
   option leaves as late as it can for the same arrival. Waits over three

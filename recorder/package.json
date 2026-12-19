@@ -1,0 +1,16 @@
+{
+  "name": "bealach-recorder",
+  "private": true,
+  "description": "Records every Irish Rail train's scheduled and actual times, for punctuality history.",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "migrate": "wrangler d1 migrations apply bealach-history --remote"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4",
+    "typescript": "^5",
+    "wrangler": "^4.173.1"
+  }
+}
