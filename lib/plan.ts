@@ -3,7 +3,7 @@ import { XMLParser } from 'fast-xml-parser';
 import railJson from '@/data/rail.json';
 import stationsJson from '@/data/stations.json';
 import { connections } from './connections';
-import type { Journey, Plan, Station } from './journeys';
+import type { Journey, Plan, Station, StationTrain } from './journeys';
 
 // "Which train gets me from A to B?" Irish Rail's departure board for A lists
 // every train due in the next 90 minutes, but only says where each one ends,
@@ -115,6 +115,8 @@ type BoardRow = {
   Late: string;
   Expdepart: string;
   Schdepart: string;
+  Exparrival: string;
+  Scharrival: string;
   Traintype: string;
   Locationtype: string;
 };
@@ -154,6 +156,32 @@ function board(station: string) {
     const xml = await get(`/getStationDataByCodeXML_WithNumMins?StationCode=${station}&NumMins=${WINDOW_MINS}`);
     return (xml?.ArrayOfObjStationData?.objStationData ?? []) as BoardRow[];
   });
+}
+
+/** The next 90 minutes at one station, from Irish Rail's live board, soonest first. */
+export async function stationTrains(station: string): Promise<StationTrain[]> {
+  const rows = await board(station);
+  return rows
+    .map((row) => {
+      const late = Number(text(row.Late)) || 0;
+      const status = text(row.Lastlocation);
+      // A train that ends here has no departure time ("00:00"), so use its arrival.
+      const terminates = text(row.Locationtype) === 'D';
+      return {
+        code: text(row.Traincode),
+        origin: text(row.Origin),
+        destination: text(row.Destination),
+        scheduled: text(terminates ? row.Scharrival : row.Schdepart).slice(0, 5),
+        expected: text(terminates ? row.Exparrival : row.Expdepart).slice(0, 5),
+        dueIn: Number(text(row.Duein)) || 0,
+        late,
+        terminates,
+        dart: text(row.Traintype).toUpperCase() === 'DART',
+        status: status || undefined,
+      };
+    })
+    .filter((t) => t.code)
+    .sort((a, b) => a.dueIn - b.dueIn);
 }
 
 export function trainMovements(code: string, date: string) {

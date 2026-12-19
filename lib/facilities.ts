@@ -1,4 +1,4 @@
-import type { BusDetail } from './journeys';
+import type { BusDetail, StationFacts } from './journeys';
 import type { Vehicle } from './vehicles';
 
 // What's on board, by type of service, for the train and tram cards. From
@@ -105,4 +105,28 @@ export function busFacilities(bus: BusDetail): Facility[] {
   if (features.some((f) => /power socket/i.test(f))) list.push({ label: 'Power sockets', has: true });
   if (!bus.coach) list.push({ label: 'Wheelchair space', has: true });
   return list;
+}
+
+const STATION_LABELS: [keyof StationFacts, string, string?][] = [
+  ['toilet', 'Toilets'],
+  ['accessibleToilet', 'Accessible toilet'],
+  ['waitingRoom', 'Waiting room'],
+  ['stepFree', 'Step-free access', 'From some entrances or to some platforms'],
+  ['ticketMachine', 'Ticket machine'],
+  ['food', 'Food and drink', 'Vending machines only'],
+  ['wifi', 'Wi-Fi'],
+  ['charging', 'Phone charging'],
+  ['atm', 'ATM'],
+  ['carPark', 'Car park'],
+  ['bikeParking', 'Bike parking'],
+];
+
+/** A station's facilities as a checklist, leaving out what its page doesn't say. */
+export function stationFacilities(facts: StationFacts | undefined): Facility[] | null {
+  if (!facts) return null;
+  const list = STATION_LABELS.flatMap(([key, label, some]) => {
+    const has = facts[key];
+    return has === null || has === undefined ? [] : [{ label, has, note: has === 'some' ? some : undefined }];
+  });
+  return list.length ? list : null;
 }

@@ -1,15 +1,17 @@
 'use client';
 
-import { Check, Crosshair, List, Map as MapIcon, Minus, RefreshCw, Search, X } from 'lucide-react';
+import { Crosshair, List, Map as MapIcon, RefreshCw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
+import { StationBoard } from './StationBoard';
 import { StopBoard } from './StopBoard';
 import { TrainStops } from './TrainStops';
 import { trainPhoto } from '@/lib/trainPhotos';
-import { busFacilities, facilities, type Facility } from '@/lib/facilities';
+import { busFacilities, facilities } from '@/lib/facilities';
+import { OnBoard } from './OnBoard';
 import type { BusDetail } from '@/lib/journeys';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
@@ -60,8 +62,8 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'map' | 'list'>('map');
   // "Trains": which train gets me there. "Bus stops": what's coming to my stop.
-  // "Live map": everything moving now.
-  const [tab, setTab] = useState<'plan' | 'stops' | 'live'>('plan');
+  // "Stations": one station's trains and facilities. "Live map": everything moving now.
+  const [tab, setTab] = useState<'plan' | 'stops' | 'stations' | 'live'>('plan');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [follow, setFollow] = useState(false);
   // Read on first render (the map is created client-side only), so the
@@ -197,8 +199,11 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
               Bus stops <span className="num">(02)</span>
             </button>
           )}
+          <button role="radio" aria-checked={tab === 'stations'} onClick={() => setTab('stations')}>
+            Stations <span className="num">({busesEnabled ? '03' : '02'})</span>
+          </button>
           <button role="radio" aria-checked={tab === 'live'} onClick={() => setTab('live')}>
-            Live map <span className="num">({busesEnabled ? '03' : '02'})</span>
+            Live map <span className="num">({busesEnabled ? '04' : '03'})</span>
           </button>
         </div>
 
@@ -206,6 +211,8 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
           <Planner now={now} modeOf={modeOf} onShowTrain={showTrain} />
         ) : tab === 'stops' ? (
           <StopBoard now={now} onShowVehicle={showVehicle} />
+        ) : tab === 'stations' ? (
+          <StationBoard now={now} modeOf={modeOf} onShowTrain={showTrain} />
         ) : (
           <>
           <div className="hero" aria-live="polite">
@@ -546,27 +553,3 @@ function useBus(id: string | null) {
   return bus;
 }
 
-/** A short checklist of what's on board: toilet, Wi-Fi, sockets, food, bikes. */
-function OnBoard({ list }: { list: Facility[] | null }) {
-  if (!list) return null;
-  return (
-    <section aria-label="On board">
-      <ul className="onboard">
-        {list.map((f) => {
-          const Icon = f.has === true ? Check : f.has === false ? X : Minus;
-          const state = f.has === true ? 'yes' : f.has === false ? 'no' : 'some';
-          return (
-            <li key={f.label} data-has={state} title={f.note}>
-              <Icon size={14} strokeWidth={STROKE} aria-hidden />
-              <span>
-                <span className="visually-hidden">{state === 'yes' ? 'Yes: ' : state === 'no' ? 'No: ' : 'Some: '}</span>
-                {f.label}
-                {f.note && f.label === 'Bikes' && <span className="onboard-note"> · {f.note}</span>}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
