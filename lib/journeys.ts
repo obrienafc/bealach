@@ -114,3 +114,21 @@ export type TrainDetail = {
   history: { runs: number; onTime: number; short: number; since: string | null } | null;
   updated: string;
 };
+
+/** A service notice, worked out from the live trains feed (lib/notices.ts). */
+export type Notice =
+  | {
+      kind: 'late';
+      code: string;
+      mode: import('./vehicles').Mode;
+      /** "18:48 Howth → Greystones" */
+      title: string;
+      late: number;
+      /** "Departed Seapoint" */
+      at: string | null;
+      /** Stations still ahead, with scheduled minutes after midnight. */
+      ahead: Record<string, number>;
+    }
+  | { kind: 'line'; mode: import('./vehicles').Mode; title: string; text: string };
+
+export type Notices = { notices: Notice[]; running: number; updated: string };

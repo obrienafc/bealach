@@ -7,10 +7,12 @@ import type { Itinerary, Journey, Plan, Station } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
+import { ServiceNotices } from './ServiceNotices';
 import { StationPicker } from './StationPicker';
 
 const STATIONS = stationsJson as unknown as Station[];
 const BY_CODE = new Map(STATIONS.map((s) => [s[0], s]));
+const NAMES = new Map(STATIONS.map((s) => [s[0], s[1]]));
 const REFRESH_EVERY = 30_000;
 const TRIP_KEY = 'bealach:trip';
 const COMMUTES_KEY = 'bealach:commutes';
@@ -242,6 +244,12 @@ export function Planner({
           })}
         </div>
       )}
+
+      <ServiceNotices
+        stations={[from, to].filter((s): s is string => Boolean(s))}
+        names={NAMES}
+        onShowTrain={onShowTrain}
+      />
 
       {from && to && from !== to ? (
         <Results
