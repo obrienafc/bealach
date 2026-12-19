@@ -7,6 +7,7 @@ import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
 import { TrainStops } from './TrainStops';
+import { trainPhoto } from '@/lib/trainPhotos';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
 import { useIsDark, useReducedMotion } from './useAppearance';
@@ -391,8 +392,26 @@ function VehicleCard({
   const Icon = MODE_ICONS[v.mode];
   const delay = delayText(v.delay);
   const isTrain = v.mode === 'dart' || v.mode === 'commuter' || v.mode === 'intercity';
+  const photo = trainPhoto(v);
   return (
     <aside className={`card ${isTrain ? 'card-train' : ''}`} aria-label={`${mode.label} ${v.label}`} style={{ '--mode': mode.color } as React.CSSProperties}>
+      {photo && (
+        <figure className="card-photo">
+          {/* Small, fixed images from public/; next/image would add nothing here. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.src} alt={`Usual train on this service: ${photo.type}`} width={960} height={640} decoding="async" />
+          <figcaption>
+            Usual train: {photo.type.split(',')[0]}. Photo{' '}
+            <a href={photo.source} target="_blank" rel="noreferrer">
+              {photo.credit}
+            </a>
+            ,{' '}
+            <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+              {photo.license}
+            </a>
+          </figcaption>
+        </figure>
+      )}
       <div className="card-head">
         <span className="card-icon" aria-hidden>
           <Icon size={20} strokeWidth={STROKE} />

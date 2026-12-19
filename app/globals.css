@@ -963,6 +963,28 @@ button.leg-button:hover {
   color: var(--text-2);
 }
 
+/* Train card photo: the usual train for the service, edge to edge */
+.card-photo {
+  margin: calc(-1 * var(--card-pad, var(--s5))) calc(-1 * var(--card-pad, var(--s5))) 0;
+}
+.card-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+  border-bottom: 1px solid var(--line);
+  background: var(--fill);
+}
+.card-photo figcaption {
+  padding: var(--s1) var(--card-pad, var(--s5)) 0;
+  font-size: var(--t-footnote);
+  color: var(--text-2);
+}
+.card-photo figcaption a {
+  color: inherit;
+}
+
 /* Service notices: late trains and line-wide delays */
 .notices-summary {
   cursor: pointer;
@@ -1039,7 +1061,16 @@ button.leg-button:hover {
 
 /* A train's stops: scheduled, then actual or estimated */
 .card-train {
-  max-height: calc(100% - 2 * var(--s4));
+  /* Clear of the theme and GitHub buttons at the top of the map. */
+  max-height: calc(100% - var(--s4) - 4.5rem);
+  overflow: hidden;
+}
+/* The stop list gives up height first when the card is short of room. */
+.card-train > * {
+  flex-shrink: 0;
+}
+.card-train > .stops {
+  flex-shrink: 1;
 }
 .stops {
   display: flex;
@@ -1049,6 +1080,8 @@ button.leg-button:hover {
   flex: 1;
 }
 .stop-list {
+  flex: 0 1 auto;
+  min-height: 4rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1210,12 +1243,22 @@ button.leg-button:hover {
     height: 2.125rem;
   }
   .card {
+    --card-pad: var(--s4);
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
     padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
     border-width: 1px 0 0;
+  }
+  .card-photo img {
+    aspect-ratio: 16 / 4;
+  }
+  .card-train {
+    max-height: 76%;
+  }
+  .card-train .stop-list {
+    min-height: 9rem;
   }
   .app:has(.card) .maplibregl-ctrl-bottom-right {
     display: none;
