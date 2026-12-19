@@ -957,6 +957,86 @@ button.leg-button:hover {
   text-align: right;
 }
 
+.picker-tag {
+  float: right;
+  font-size: var(--t-caption);
+  color: var(--text-2);
+}
+
+/* Service notices: late trains and line-wide delays */
+.notices-summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--late);
+}
+.notices-summary::-webkit-details-marker {
+  display: none;
+}
+.notices-summary::after {
+  content: ' +';
+}
+.notices[open] > .notices-summary::after {
+  content: ' –';
+}
+.notices ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.notice {
+  border-bottom: 1px solid var(--line);
+}
+.notice:not(:has(button)) {
+  padding: var(--s2) 0;
+}
+.notice-button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding-top: var(--s2);
+  padding-bottom: var(--s2);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.notice-button:hover {
+  background: var(--fill);
+}
+.notice-title {
+  display: block;
+  font-size: var(--t-callout);
+  font-weight: 500;
+}
+.notice-title::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: var(--s2);
+  border-radius: 50%;
+  background: var(--mode, var(--late));
+  vertical-align: 0.1em;
+}
+.notice-text {
+  padding-left: calc(0.5rem + var(--s2));
+}
+.notice-late {
+  color: var(--late);
+  font-variant-numeric: tabular-nums;
+}
+.notice-text {
+  display: block;
+  font-size: var(--t-caption);
+  color: var(--text-2);
+}
+.notice-more {
+  font-size: var(--t-caption);
+  padding-top: var(--s2);
+}
+
 /* A train's stops: scheduled, then actual or estimated */
 .card-train {
   max-height: calc(100% - 2 * var(--s4));
