@@ -164,3 +164,47 @@ export type StopDeparture = {
 };
 
 export type StopBoard = { stop: BusStop; departures: StopDeparture[]; live: boolean; updated: string };
+
+/** What a station has, from its Irish Rail page. null: the page doesn't say. */
+export type StationFacts = Record<
+  | 'toilet'
+  | 'accessibleToilet'
+  | 'waitingRoom'
+  | 'wifi'
+  | 'charging'
+  | 'food'
+  | 'atm'
+  | 'ticketMachine'
+  | 'stepFree'
+  | 'carPark'
+  | 'bikeParking',
+  boolean | 'some' | null
+>;
+
+export type StationPhoto = { src: string; credit: string; license: string; licenseUrl: string | null; source: string };
+
+/** One train on a station's live board. Times are "HH:MM" in Dublin. */
+export type StationTrain = {
+  code: string;
+  origin: string;
+  destination: string;
+  /** Scheduled and expected departure (arrival, for trains that terminate here). */
+  scheduled: string;
+  expected: string;
+  dueIn: number;
+  late: number;
+  terminates: boolean;
+  dart: boolean;
+  /** "Departed Tara Street", when Irish Rail says where it is. */
+  status?: string;
+};
+
+export type StationBoard = {
+  station: { code: string; name: string };
+  /** Irish Rail's page for the station, for the details. */
+  page?: string;
+  facts?: StationFacts;
+  photo?: StationPhoto;
+  trains: StationTrain[];
+  updated: string;
+};

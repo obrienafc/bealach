@@ -71,6 +71,12 @@ them along so the motion is easy to follow.
   `scripts/update-stops.mjs` builds the timetable (`data/stops.json`, ~14 MB,
   not committed) from the national GTFS feed before each build; run it once
   locally before `npm run dev`.
+- **`/api/station?code=TARA`** gives one station's live board from Irish
+  Rail, with what the station has and a photo from `data/station-info.json`.
+  `node scripts/update-stations.mjs` (run by hand) reduces each station page
+  on irishrail.ie to yes/no facts and finds a Wikimedia Commons photo via
+  Wikidata. Irish Rail's own text and photos aren't copied: its terms of use
+  forbid reproducing them, so the app links to the station page instead.
 - **Bus details** (fleet number, model, features) come from
   `data/fleet.json`, a snapshot of bustimes.org's vehicle records made by
   `node scripts/update-fleet.mjs`, run by hand now and then.

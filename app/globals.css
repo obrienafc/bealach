@@ -1016,6 +1016,46 @@ button.leg-button:hover {
   align-self: center;
 }
 
+/* Stations tab: photo and the link to Irish Rail's page */
+.station-photo {
+  margin: 0;
+}
+.station-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--fill);
+}
+.station-photo figcaption {
+  margin-top: var(--s1);
+  color: var(--text-2);
+  font-size: var(--t-footnote);
+}
+.station-photo figcaption a,
+.station-more {
+  color: inherit;
+}
+.station-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: fit-content;
+  color: var(--text-2);
+  font-size: var(--t-caption);
+}
+@media (max-width: 767px) {
+  /* Four tabs don't fit a phone with their numbers. */
+  .tabs .num {
+    display: none;
+  }
+  .station-photo img {
+    aspect-ratio: 16 / 5;
+  }
+}
+
 /* Bus stop search: routes calling at each suggested stop */
 .stop-routes {
   display: block;
