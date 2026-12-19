@@ -2,6 +2,7 @@ import 'server-only';
 import { XMLParser } from 'fast-xml-parser';
 import railJson from '@/data/rail.json';
 import stationsJson from '@/data/stations.json';
+import { connections } from './connections';
 import type { Journey, Plan, Station } from './journeys';
 
 // "Which train gets me from A to B?" Irish Rail's departure board for A lists
@@ -23,13 +24,13 @@ const LIVE_LOOKUPS = 6;
 const BOARD_FRESH = 20_000;
 const MOVEMENTS_FRESH = 30_000;
 
-type Rail = {
+export type Rail = {
   services: Record<string, [start: string, end: string, days: string]>;
   exceptions: Record<string, [added: string[], removed: string[]]>;
   patterns: { stops: string[]; at: number[] }[];
   trains: Record<string, [service: string, pattern: number, start: number][]>;
 };
-const RAIL = railJson as unknown as Rail;
+export const RAIL = railJson as unknown as Rail;
 export const STATIONS = stationsJson as unknown as Station[];
 const STATION_CODES = new Set(STATIONS.map((s) => s[0]));
 
@@ -37,30 +38,30 @@ const parser = new XMLParser({
   parseTagValue: false,
   isArray: (name) => name === 'objStationData' || name === 'objTrainMovements',
 });
-const text = (v: unknown) => String(v ?? '').trim();
+export const text = (v: unknown) => String(v ?? '').trim();
 
 // ---------------------------------------------------------------- time
 
 /** "HH:MM" or "HH:MM:SS" to minutes after midnight; null for blanks and Irish Rail's "00:00:00" placeholder. */
-function mins(hm: string): number | null {
+export function mins(hm: string): number | null {
   const m = /^(\d{1,2}):(\d{2})/.exec(hm);
   if (!m) return null;
   const v = Number(m[1]) * 60 + Number(m[2]);
   return hm.startsWith('00:00:00') ? null : v;
 }
 /** Puts a clock time on the same day as `ref`, so 00:10 after 23:50 reads as 24:10. */
-function after(t: number, ref: number) {
+export function after(t: number, ref: number) {
   while (t < ref - 12 * 60) t += 1440;
   while (t > ref + 12 * 60) t -= 1440;
   return t;
 }
-const clock = (t: number) => {
+export const clock = (t: number) => {
   const m = ((Math.round(t) % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
 
 /** Today in Ireland as YYYYMMDD, Monday = 0, and minutes since midnight. */
-function irishNow(at = new Date()) {
+export function irishNow(at = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Europe/Dublin',
@@ -76,7 +77,7 @@ function irishNow(at = new Date()) {
   );
   return { date: `${parts.year}${parts.month}${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
-function shiftDate(yyyymmdd: string, days: number) {
+export function shiftDate(yyyymmdd: string, days: number) {
   const d = new Date(Date.UTC(+yyyymmdd.slice(0, 4), +yyyymmdd.slice(4, 6) - 1, +yyyymmdd.slice(6, 8) + days));
   return d.toISOString().slice(0, 10).replace(/-/g, '');
 }
@@ -88,7 +89,7 @@ function boardDate(s: string) {
   return m ? `${y}${String(m).padStart(2, '0')}${d.padStart(2, '0')}` : null;
 }
 
-function runsOn(service: string, date: string) {
+export function runsOn(service: string, date: string) {
   const ex = RAIL.exceptions[date];
   if (ex?.[1].includes(service)) return false;
   if (ex?.[0].includes(service)) return true;
@@ -117,7 +118,7 @@ type BoardRow = {
   Traintype: string;
   Locationtype: string;
 };
-type Movement = {
+export type Movement = {
   LocationCode: string;
   LocationOrder: string;
   LocationType: string;
@@ -155,7 +156,7 @@ function board(station: string) {
   });
 }
 
-function trainMovements(code: string, date: string) {
+export function trainMovements(code: string, date: string) {
   return cached(movements, `${code}|${date}`, MOVEMENTS_FRESH, async () => {
     const xml = await get(`/getTrainMovementsXML?TrainId=${encodeURIComponent(code)}&TrainDate=${encodeURIComponent(date)}`);
     return (xml?.ArrayOfObjTrainMovements?.objTrainMovements ?? []) as Movement[];
@@ -326,5 +327,11 @@ export async function plan(from: string, to: string): Promise<Plan> {
 
   journeys.sort((a, b) => a.arriveIn - b.arriveIn || a.departIn - b.departIn);
   const later = journeys.length < 2 ? timetableNext(from, to, 3 - journeys.length, new Set(journeys.map((j) => j.code))) : [];
-  return { from, to, updated, journeys, later };
+
+  // Changes: shown when there's no direct train soon, or one gets there first.
+  const firstDirect = Math.min(...journeys.map((j) => j.arriveIn), ...later.map((j) => j.arriveIn));
+  const changes = (await connections(from, to).catch((err) => (console.error(err), []))).filter(
+    (c) => !journeys.length || c.arriveIn < firstDirect - 5,
+  );
+  return { from, to, updated, journeys, later, connections: changes };
 }

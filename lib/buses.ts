@@ -9,7 +9,13 @@ import type { Feed, Vehicle } from './vehicles';
 
 // Built by scripts/update-routes.mjs; `to` is the usual destination per direction.
 type Route = { name: string; long: string; operator: string; type: number; to: (string | null)[] };
-const ROUTES = routesJson as unknown as Record<string, Route>;
+// NTA has changed its route ID format before ("03C 120 e a" became
+// "03C_120_e_a" in late 2026, and every bus showed as unknown until the
+// snapshot was rebuilt), so IDs are compared with spaces and underscores folded.
+const routeKey = (id: string) => id.trim().replace(/[\s_]+/g, '_').toLowerCase();
+const ROUTES = new Map(
+  Object.entries(routesJson as unknown as Record<string, Route>).map(([id, r]) => [routeKey(id), r]),
+);
 
 // About 1% of vehicles stop reporting without leaving the feed (parked or out
 // of service). Past this age, a position is more likely wrong than late.
@@ -40,7 +46,7 @@ export function toVehicle(e: Entity, now?: number): Vehicle | null {
   if (now && seen && now - seen > MAX_AGE_S) return null;
 
   const routeId = v.trip?.route_id ?? v.trip?.routeId;
-  const route = routeId ? ROUTES[routeId] : undefined;
+  const route = routeId ? ROUTES.get(routeKey(routeId)) : undefined;
   // Trains come from Irish Rail's own feed, which has delays and next stops.
   if (route?.type === 2) return null;
 
@@ -51,8 +57,9 @@ export function toVehicle(e: Entity, now?: number): Vehicle | null {
     mode: route?.type === 0 ? 'luas' : 'bus',
     lat,
     lon,
-    label: route?.name ?? '?',
-    title: route?.long ?? 'Unknown route',
+    // Buses with no trip are usually out of service or between runs.
+    label: route?.name ?? (routeId ? routeId.split(/[\s_]/)[1] ?? '?' : '–'),
+    title: route?.long ?? (routeId ? 'Route details unavailable' : 'Not in service'),
     to,
     operator: route?.operator.replace(/^Bus Átha Cliath – /, '').replace(/^LUAS$/, 'Luas'),
     seen: seen ? seen * 1000 : undefined,

@@ -71,7 +71,8 @@ export function locate(pattern: Pattern, departedAt: number, now: number) {
 
 export function toTram(update: TripUpdate, now: number): Vehicle | null {
   const { trip } = update;
-  if (!trip.route_id.startsWith('10000 ') || trip.schedule_relationship === 'CANCELED') return null;
+  // Luas route IDs start with its agency, 10000 (space or underscore: NTA changed it in 2026).
+  if (!/^10000[\s_]/.test(trip.route_id) || trip.schedule_relationship === 'CANCELED') return null;
   if (!trip.start_time || !trip.start_date) return null;
 
   const line = /RED/i.test(trip.route_id) ? 'Red' : 'Green';
