@@ -58,6 +58,9 @@ them along so the motion is easy to follow.
 
 ## How it works
 
+- **`recorder/`** is a Cloudflare Worker that saves every Irish Rail train's
+  scheduled and actual times to D1 each minute, building punctuality history.
+  See [recorder/README.md](recorder/README.md).
 - **`/api/plan?from=CNLLY&to=HWTHJ`** reads Irish Rail's departure board for
   the first station. The timetable (`data/rail.json`) says which of those
   trains call at the second; the first few, and any the timetable doesn't

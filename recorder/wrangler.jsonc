@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bealach-recorder",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Every minute: read Irish Rail's current trains and record any that have finished.
+  "triggers": { "crons": ["* * * * *"] },
+  // A read-only JSON summary at the workers.dev address, to check it's working.
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bealach-history",
+      // Created with --jurisdiction eu.
+      "database_id": "30b3f8b3-baad-4783-81db-c3e20288319c",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
