@@ -18,6 +18,10 @@ Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
   when they arrive there, with live delays. Expresses that pass your station
   are left out, and a faster later train comes first. After the last train,
   the next ones come from the timetable.
+- **Journeys with a change.** When no train goes direct (Connolly to
+  Tullamore), Bealach finds the fastest way with changes, including the Luas
+  Red Line between Connolly and Heuston, and shows each leg with live times
+  and a warning when a delay makes a connection tight.
 - **Saved journeys.** Star a pair and Bealach opens on it, the right way
   round for the time of day: out in the morning, back in the evening.
 - **Nearest station** from your location, and a link per journey
@@ -61,6 +65,10 @@ them along so the motion is easy to follow.
 - **`recorder/`** is a Cloudflare Worker that saves every Irish Rail train's
   scheduled and actual times to D1 each minute, building punctuality history.
   See [recorder/README.md](recorder/README.md).
+- **Changes** are found by `lib/connections.ts` with the connection scan
+  algorithm over every train running today, then a backward pass so each
+  option leaves as late as it can for the same arrival. Waits over three
+  hours (overnight) aren't offered.
 - **`/api/plan?from=CNLLY&to=HWTHJ`** reads Irish Rail's departure board for
   the first station. The timetable (`data/rail.json`) says which of those
   trains call at the second; the first few, and any the timetable doesn't

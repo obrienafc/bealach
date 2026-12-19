@@ -13,8 +13,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f5f5f7' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: '#f6f3ef' },
+    { media: '(prefers-color-scheme: dark)', color: '#0c0c0b' },
   ],
   // The map handles pinch zoom itself.
   viewportFit: 'cover',
@@ -25,6 +25,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // The inline script sets data-theme before hydration, so React is told not to mind.
     <html lang="en-IE" suppressHydrationWarning>
       <head>
+        {/* Schibsted Grotesk, as on patrickob.me, from Patrick's own font host. */}
+        <link rel="preconnect" href="https://glyphyard.patrickob.tech" crossOrigin="" />
+        <link rel="stylesheet" href="https://glyphyard.patrickob.tech/css2?family=Schibsted+Grotesk:wght@400..700&display=swap" />
         <script
           dangerouslySetInnerHTML={{
             __html: `try{var t=localStorage.getItem('${THEME_KEY}');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}`,

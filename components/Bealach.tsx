@@ -1,7 +1,7 @@
 'use client';
 
-import { Crosshair, List, Map as MapIcon, RefreshCw, Route, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Crosshair, List, Map as MapIcon, RefreshCw, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
@@ -34,6 +34,9 @@ function useNow(everyMs: number) {
   }, [everyMs]);
   return now;
 }
+
+const DUBLIN_TIME = new Intl.DateTimeFormat('en-IE', { timeZone: 'Europe/Dublin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const dublinTime = (now: number) => DUBLIN_TIME.format(now);
 
 function readParams() {
   const p = new URLSearchParams(location.search);
@@ -71,7 +74,14 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
     // Links to a vehicle or a search open on the live map.
     if (selected || query) setTab('live');
   }, []);
+  // Skips its first run, which would write the empty initial state over the
+  // link before the effect above has read it.
+  const urlReady = useRef(false);
   useEffect(() => {
+    if (!urlReady.current) {
+      urlReady.current = true;
+      return;
+    }
     const url = new URL(location.href);
     if (selectedId) url.searchParams.set('v', selectedId);
     else url.searchParams.delete('v');
@@ -104,7 +114,7 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const padding = useMemo(
     () =>
       wide
-        ? { top: 40, bottom: 40, left: 420, right: selected ? 400 : 40 }
+        ? { top: 40, bottom: 40, left: 480, right: selected ? 400 : 40 }
         : { top: 220, bottom: selected ? 320 : 40, left: 24, right: 24 },
     [wide, Boolean(selected)], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -161,24 +171,22 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
 
       <section className={`panel ${tab === 'plan' || view === 'list' ? 'expanded' : ''}`} aria-label="Bealach">
         <header className="brand">
-          <svg className="logo" viewBox="0 0 32 32" aria-hidden>
-            <rect width="32" height="32" rx="8" />
-            <path d="M8 22c3-8 13-4 16-12" />
-            <circle cx="8" cy="22" r="2.5" />
-            <circle cx="24" cy="10" r="2.5" />
-          </svg>
-          <div>
-            <h1>Bealach</h1>
-            <p className="muted">Ireland’s trains{busesEnabled ? ' and buses' : ''}, live.</p>
-          </div>
+          <h1 className="wordmark">
+            bealach<span aria-hidden>.</span>
+          </h1>
+          <p className="brand-meta" suppressHydrationWarning>
+            <span className="clock-dot" aria-hidden />
+            <span className="visually-hidden">Time in Dublin: </span>Dublin {dublinTime(now)}
+          </p>
         </header>
+        <p className="tagline">Which train gets you there. Ireland’s trains{busesEnabled ? ' and buses' : ''}, live.</p>
 
-        <div className="segmented tabs" role="radiogroup" aria-label="Mode">
+        <div className="tabs" role="radiogroup" aria-label="Mode">
           <button role="radio" aria-checked={tab === 'plan'} onClick={() => setTab('plan')}>
-            <Route size={14} strokeWidth={STROKE} aria-hidden /> Trains
+            Trains <span className="num">(01)</span>
           </button>
           <button role="radio" aria-checked={tab === 'live'} onClick={() => setTab('live')}>
-            <MapIcon size={14} strokeWidth={STROKE} aria-hidden /> Live map
+            Live map <span className="num">(02)</span>
           </button>
         </div>
 

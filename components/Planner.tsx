@@ -3,7 +3,7 @@
 import { ArrowUpDown, LocateFixed, RefreshCw, Star } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
-import type { Journey, Plan, Station } from '@/lib/journeys';
+import type { Itinerary, Journey, Plan, Station } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
@@ -331,7 +331,11 @@ function Results({
                 ))}
               </ul>
             ) : (
-              <p className="muted list-empty">No trains to {toName} in the next 90 minutes.</p>
+              <p className="muted list-empty">
+                {plan.connections.length && !plan.later.length
+                  ? `No direct train to ${toName}. These need a change.`
+                  : `No trains to ${toName} in the next 90 minutes.`}
+              </p>
             )}
             {plan.later.length > 0 && (
               <>
@@ -339,6 +343,16 @@ function Results({
                 <ul aria-label={`Later trains to ${toName}`}>
                   {plan.later.map((j) => (
                     <JourneyRow key={`${j.code}-${j.depart}`} journey={j} toName={toName} onShow={onShowTrain} />
+                  ))}
+                </ul>
+              </>
+            )}
+            {plan.connections.length > 0 && (
+              <>
+                <p className="list-label">{journeys.length ? 'Sooner, with a change' : 'With a change'}</p>
+                <ul aria-label={`Journeys to ${toName} with a change`}>
+                  {plan.connections.map((c) => (
+                    <ItineraryRow key={c.legs.map((l) => (l.kind === 'train' ? l.code : l.via)).join('-')} itinerary={c} modeOf={modeOf} onShow={onShowTrain} />
                   ))}
                 </ul>
               </>
@@ -351,10 +365,89 @@ function Results({
 }
 
 /** Mode from the live map, else the train code: E is DART, A is intercity. */
-function guessMode(j: Journey, live?: Mode): Mode {
+function guessMode(j: { code: string; dart: boolean }, live?: Mode): Mode {
   if (live) return live;
   if (j.dart) return 'dart';
   return /^A/.test(j.code) ? 'intercity' : 'commuter';
+}
+
+/** A journey with a change: its times, then each leg in order. */
+function ItineraryRow({
+  itinerary: c,
+  modeOf,
+  onShow,
+}: {
+  itinerary: Itinerary;
+  modeOf: (code: string) => Mode | undefined;
+  onShow: (code: string) => void;
+}) {
+  const changes = c.changes === 1 ? '1 change' : `${c.changes} changes`;
+  return (
+    <li className="itinerary">
+      <div className="itinerary-head">
+        <span className="when">
+          <strong>{c.depart}</strong>
+          <span className="muted">{c.day === 'tomorrow' && c.departIn > 6 * 60 ? 'Tomorrow' : inMinutes(c.departIn)}</span>
+        </span>
+        <span className="row-main">
+          <span className="row-title">
+            {changes} · {inMinutes(c.duration)}
+          </span>
+          {c.risk && <span className="delay late">Tight connection</span>}
+        </span>
+        <span className="arrive">
+          <span>
+            <span className="visually-hidden">Arrives </span>
+            {c.arrive}
+          </span>
+        </span>
+      </div>
+      <ol className="legs">
+        {c.legs.map((l, k) => {
+          if (l.kind === 'link') {
+            return (
+              <li key={k} className="leg leg-link">
+                <span className="leg-time" aria-hidden />
+                <span className="leg-body">
+                  {l.via} to {l.to}
+                  <span className="muted"> · allow {l.minutes} min</span>
+                </span>
+              </li>
+            );
+          }
+          const live = modeOf(l.code);
+          const m = MODE_BY_ID[guessMode(l, live)];
+          const delay = l.live ? delayText(l.late) : null;
+          const body = (
+            <>
+              <span className="leg-time">{l.depart}</span>
+              <span className="leg-body">
+                <span>
+                  {m.label} to {l.destination}
+                  {delay && <span className={`delay ${(l.late ?? 0) >= 5 ? 'late' : ''}`}> · {delay}</span>}
+                </span>
+                <span className="muted">
+                  {l.from} to {l.to}, arrives {l.arrive}
+                  {l.stops ? ` · ${l.stops} stop${l.stops === 1 ? '' : 's'}` : ''}
+                </span>
+              </span>
+            </>
+          );
+          return (
+            <li key={k} className="leg" style={{ '--mode': m.color } as React.CSSProperties}>
+              {live ? (
+                <button className="leg-button" onClick={() => onShow(l.code)} aria-label={`${l.depart} ${m.label} to ${l.destination}. Show on map.`}>
+                  {body}
+                </button>
+              ) : (
+                <div className="leg-button">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </li>
+  );
 }
 
 function JourneyRow({

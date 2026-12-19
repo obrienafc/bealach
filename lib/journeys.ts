@@ -31,6 +31,42 @@ export type Journey = {
   day?: 'today' | 'tomorrow';
 };
 
+export type ItineraryLeg =
+  | {
+      kind: 'train';
+      code: string;
+      dart: boolean;
+      /** Where the train ends. */
+      destination: string;
+      from: string;
+      to: string;
+      depart: string;
+      arrive: string;
+      /** Minutes from today's midnight; can pass 1440. */
+      departMins: number;
+      arriveMins: number;
+      /** Stops between boarding and getting off. */
+      stops: number;
+      late?: number;
+      /** Times are from the train's live movements, not the timetable. */
+      live: boolean;
+    }
+  | { kind: 'link'; from: string; to: string; minutes: number; via: string };
+
+/** A journey with at least one change. */
+export type Itinerary = {
+  depart: string;
+  arrive: string;
+  departIn: number;
+  arriveIn: number;
+  duration: number;
+  changes: number;
+  legs: ItineraryLeg[];
+  /** A live delay leaves under two minutes for a change. */
+  risk?: boolean;
+  day: 'today' | 'tomorrow';
+};
+
 export type Plan = {
   from: string;
   to: string;
@@ -39,6 +75,8 @@ export type Plan = {
   journeys: Journey[];
   /** Next trains from the timetable when none are due in the live window. */
   later: Journey[];
+  /** Journeys with a change, when there's no direct train or a change gets there sooner. */
+  connections: Itinerary[];
 };
 
 /** Irish Rail code, name, lat, lon, other names. Built by scripts/update-rail.mjs. */
