@@ -1,6 +1,6 @@
 'use client';
 
-import { Crosshair, List, Map as MapIcon, RefreshCw, Search, X } from 'lucide-react';
+import { Check, Crosshair, List, Map as MapIcon, Minus, RefreshCw, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
@@ -8,6 +8,7 @@ import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
 import { TrainStops } from './TrainStops';
 import { trainPhoto } from '@/lib/trainPhotos';
+import { facilities, type Facility } from '@/lib/facilities';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
 import { useIsDark, useReducedMotion } from './useAppearance';
@@ -428,6 +429,7 @@ function VehicleCard({
       </div>
 
       {delay && <p className={`card-delay ${(v.delay ?? 0) >= 5 ? 'late' : ''}`}>{delay}</p>}
+      <OnBoard list={facilities(v)} />
       {v.estimated && (
         <p className="card-note">Luas trams don’t share their location, so this is estimated from the timetable and live delays.</p>
       )}
@@ -478,5 +480,30 @@ function VehicleCard({
         {follow ? 'Following' : 'Follow on map'}
       </button>
     </aside>
+  );
+}
+
+/** A short checklist of what's on board: toilet, Wi-Fi, sockets, food, bikes. */
+function OnBoard({ list }: { list: Facility[] | null }) {
+  if (!list) return null;
+  return (
+    <section aria-label="On board">
+      <ul className="onboard">
+        {list.map((f) => {
+          const Icon = f.has === true ? Check : f.has === false ? X : Minus;
+          const state = f.has === true ? 'yes' : f.has === false ? 'no' : 'some';
+          return (
+            <li key={f.label} data-has={state} title={f.note}>
+              <Icon size={14} strokeWidth={STROKE} aria-hidden />
+              <span>
+                <span className="visually-hidden">{state === 'yes' ? 'Yes: ' : state === 'no' ? 'No: ' : 'Some: '}</span>
+                {f.label}
+                {f.note && f.label === 'Bikes' && <span className="onboard-note"> · {f.note}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

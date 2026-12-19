@@ -985,6 +985,32 @@ button.leg-button:hover {
   color: inherit;
 }
 
+/* On board: a short checklist of facilities */
+.onboard {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  font-size: var(--t-caption);
+}
+.onboard li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+}
+.onboard li svg {
+  align-self: center;
+  flex-shrink: 0;
+}
+.onboard li[data-has='no'] {
+  color: var(--text-2);
+}
+.onboard-note {
+  color: var(--text-2);
+}
+
 /* Service notices: late trains and line-wide delays */
 .notices-summary {
   cursor: pointer;
