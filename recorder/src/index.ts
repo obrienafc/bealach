@@ -11,6 +11,8 @@
 
 export interface Env {
   DB: D1Database;
+  /** NTA developer key, set with `wrangler secret put NTA_API_KEY`. Without it, buses aren't sampled. */
+  NTA_API_KEY?: string;
 }
 
 const BASE = 'https://api.irishrail.ie/realtime/realtime.asmx';
@@ -271,15 +273,118 @@ async function typicalResponse(env: Env, code: string) {
 
 // ---------------------------------------------------------------- worker
 
+// ---------------------------------------------------------------- ghost buses
+
+// Every third minute, read NTA's vehicle positions (one request) and note
+// each trip that has a bus reporting. The Bealach app compares that with the
+// timetable to say how many timetabled buses never showed up on live
+// tracking. NTA's key allows about three calls a minute across all its
+// feeds, shared with the app, so this takes one every three minutes.
+const BUS_EVERY_MINUTES = 3;
+const NTA_VEHICLES = 'https://api.nationaltransport.ie/gtfsr/v2/Vehicles?format=json';
+/** Below this many buses the feed is probably broken; the sample isn't kept. */
+const MIN_BUSES = 50;
+
+export const routeKey = (id: string) => id.trim().replace(/[\s_]+/g, '_').toLowerCase();
+
+type VehicleFeed = {
+  entity?: {
+    vehicle?: {
+      trip?: { route_id?: string; direction_id?: number; start_time?: string; start_date?: string };
+      vehicle?: { id?: string };
+    };
+  }[];
+};
+
+export async function sampleBuses(env: Env) {
+  if (!env.NTA_API_KEY) return { skipped: 'no NTA_API_KEY' };
+  const call = () =>
+    fetch(NTA_VEHICLES, {
+      headers: { 'x-api-key': env.NTA_API_KEY!, 'Cache-Control': 'no-cache', ...HEADERS },
+      signal: AbortSignal.timeout(10_000),
+    });
+  let res = await call();
+  // The key's limit is shared with the app, so a call can land in a busy
+  // minute. Wait as long as NTA asks (up to 40 s) and try once more.
+  if (res.status === 429) {
+    const wait = Math.min(Number(res.headers.get('retry-after')) || 20, 40);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    res = await call();
+  }
+  if (!res.ok) return { skipped: `NTA returned ${res.status}` };
+  const feed = (await res.json()) as VehicleFeed;
+  const now = Math.floor(Date.now() / 1000);
+  const trips = new Map<string, [string, string, number, number, string | null]>();
+  for (const e of feed.entity ?? []) {
+    const t = e.vehicle?.trip;
+    const start = seconds(t?.start_time);
+    if (!t?.route_id || start === null || !/^\d{8}$/.test(t.start_date ?? '')) continue;
+    const row: [string, string, number, number, string | null] = [
+      t.start_date!,
+      routeKey(t.route_id),
+      Number(t.direction_id ?? 0) === 1 ? 1 : 0,
+      start,
+      e.vehicle?.vehicle?.id ?? null,
+    ];
+    trips.set(row.slice(0, 4).join('|'), row);
+  }
+  if (trips.size < MIN_BUSES) return { skipped: `only ${trips.size} buses in the feed` };
+
+  const insert = env.DB.prepare(
+    'INSERT OR IGNORE INTO bus_trips (date, route, dir, start, first_seen, vehicle) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  const statements = [...trips.values()].map(([d, r, dir, start, v]) => insert.bind(d, r, dir, start, now, v));
+  statements.push(env.DB.prepare('INSERT OR IGNORE INTO bus_samples (at, vehicles) VALUES (?, ?)').bind(now, trips.size));
+  const results = await env.DB.batch(statements);
+  const added = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0) - 1;
+  return { buses: trips.size, newTrips: added };
+}
+
+/**
+ * Trips seen on given service days for given routes, and when samples were
+ * taken those days, for the app's reliability figures.
+ */
+async function busTripsResponse(env: Env, url: URL) {
+  const dates = (url.searchParams.get('dates') ?? '').split(',').filter((d) => /^\d{8}$/.test(d)).slice(0, 14);
+  const routes = (url.searchParams.get('routes') ?? '').split(',').map(routeKey).filter(Boolean).slice(0, 40);
+  if (!dates.length || !routes.length) {
+    return Response.json({ error: 'Give ?dates=YYYYMMDD,... and ?routes=...' }, { status: 400 });
+  }
+  const q = (n: number) => Array(n).fill('?').join(',');
+  const first = [...dates].sort()[0];
+  const firstMidnight = Math.floor(Date.UTC(+first.slice(0, 4), +first.slice(4, 6) - 1, +first.slice(6, 8)) / 1000);
+  const [trips, samples] = await Promise.all([
+    env.DB.prepare(`SELECT date, route, dir, start FROM bus_trips WHERE date IN (${q(dates.length)}) AND route IN (${q(routes.length)})`)
+      .bind(...dates, ...routes)
+      .all<{ date: string; route: string; dir: number; start: number }>(),
+    // Samples from two hours before the earliest day's midnight (UTC) to now.
+    env.DB.prepare('SELECT at FROM bus_samples WHERE at >= ? ORDER BY at').bind(firstMidnight - 7200).all<{ at: number }>(),
+  ]);
+  const seen: Record<string, string[]> = {};
+  for (const t of trips.results) (seen[t.date] ??= []).push(`${t.route}|${t.dir}|${t.start}`);
+  return Response.json(
+    { seen, samples: samples.results.map((s) => s.at) },
+    { headers: { 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' } },
+  );
+}
+
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(tick(env).then((r) => console.log(JSON.stringify(r))));
+    if (new Date(_event.scheduledTime).getUTCMinutes() % BUS_EVERY_MINUTES === 0) {
+      ctx.waitUntil(
+        sampleBuses(env)
+          .then((r) => console.log(JSON.stringify({ buses: r })))
+          .catch((err) => console.error('bus sample failed', err)),
+      );
+    }
   },
 
   // A small read-only summary, to check it's working, and /typical for the app.
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
     if (url.pathname === '/typical') return typicalResponse(env, url.searchParams.get('code') ?? '');
+    if (url.pathname === '/bus-trips') return busTripsResponse(env, url);
     if (url.pathname !== '/') return new Response('Not found', { status: 404 });
     const [totals, today, latest] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS trains, MIN(date) AS since FROM trains').first(),

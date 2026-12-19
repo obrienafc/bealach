@@ -9,7 +9,7 @@ import type { TrainDetail, TrainStop } from './journeys';
 // falls back to Irish Rail's own expected times.
 
 const BASE = 'https://api.irishrail.ie/realtime/realtime.asmx';
-const RECORDER = process.env.BEALACH_RECORDER_URL ?? 'https://bealach-recorder.personal-c68.workers.dev';
+export const RECORDER = process.env.BEALACH_RECORDER_URL ?? 'https://bealach-recorder.personal-c68.workers.dev';
 /** Fewer recorded runs than this and the history is shown but not used in estimates. */
 const MIN_RUNS = 3;
 const MOVEMENTS_FRESH = 30_000;

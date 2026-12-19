@@ -161,9 +161,25 @@ export type StopDeparture = {
   cancelled?: boolean;
   /** The bus's ID on the live map ("bus:123"), when it's reporting. */
   vehicle?: string;
+  /**
+   * 'missing': the trip should have left its first stop by now, but no bus is
+   * reporting for it: a likely ghost bus. 'live': a bus is reporting for it.
+   * Left out before the trip starts, or when the live feeds are down.
+   */
+  tracking?: 'live' | 'missing';
 };
 
-export type StopBoard = { stop: BusStop; departures: StopDeparture[]; live: boolean; updated: string };
+/** How many of a route's timetabled trips at a stop had a bus on live tracking. */
+export type RouteReliability = { route: string; expected: number; tracked: number };
+
+export type StopBoard = {
+  stop: BusStop;
+  departures: StopDeparture[];
+  live: boolean;
+  updated: string;
+  /** Recent days at this stop, worst route first; missing until there's enough history. */
+  reliability?: { days: number; since: string; routes: RouteReliability[] };
+};
 
 /** What a station has, from its Irish Rail page. null: the page doesn't say. */
 export type StationFacts = Record<
