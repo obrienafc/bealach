@@ -1,0 +1,316 @@
+'use client';
+
+import { RefreshCw, Star } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { BusStop, StopBoard as Board, StopDeparture } from '@/lib/journeys';
+import { MODE_BY_ID } from '@/lib/vehicles';
+import { ago, delayText, inMinutes } from './format';
+import { MODE_ICONS, STROKE } from './icons';
+
+const REFRESH_EVERY = 30_000;
+const STOP_KEY = 'bealach:stop';
+const RECENT_KEY = 'bealach:recent-stops';
+const SAVED_KEY = 'bealach:saved-stops';
+const MAX_RECENT = 4;
+
+function readStops(key: string): BusStop[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(v) ? v.filter((s) => s && typeof s.id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function writeJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+const clock = (ms: number) =>
+  new Intl.DateTimeFormat('en-IE', { timeZone: 'Europe/Dublin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+
+/** Polls /api/stop for one stop while the page is visible. */
+function useBoard(stop: string | null) {
+  const [board, setBoard] = useState<Board | null>(null);
+  const [fetched, setFetched] = useState<Date | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const load = useCallback(async () => {
+    clearTimeout(timer.current);
+    if (!stop) return;
+    try {
+      const res = await fetch(`/api/stop?id=${encodeURIComponent(stop)}`);
+      const body = (await res.json()) as Board | { error: string };
+      if ('error' in body) throw new Error(body.error);
+      setBoard(body);
+      setFetched(new Date());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof TypeError ? 'You appear to be offline.' : (err as Error).message);
+    } finally {
+      if (document.visibilityState === 'visible') timer.current = setTimeout(load, REFRESH_EVERY);
+    }
+  }, [stop]);
+
+  useEffect(() => {
+    setBoard(null);
+    setError(null);
+    load();
+    const onVisible = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer.current);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [load]);
+
+  return { board, fetched, error, retry: load };
+}
+
+/** Bus stop search by name or the number on the pole, then the next buses from it. */
+export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: (id: string) => void }) {
+  const [stop, setStop] = useState<BusStop | null>(null);
+  const [saved, setSaved] = useState<BusStop[]>([]);
+  useEffect(() => {
+    const last = readStops(STOP_KEY)[0];
+    if (last) setStop(last);
+    setSaved(readStops(SAVED_KEY));
+  }, []);
+
+  const choose = (s: BusStop) => {
+    setStop(s);
+    writeJson(STOP_KEY, [s]);
+    writeJson(RECENT_KEY, [s, ...readStops(RECENT_KEY).filter((r) => r.id !== s.id)].slice(0, MAX_RECENT));
+  };
+  const isSaved = Boolean(stop && saved.some((s) => s.id === stop.id));
+  const toggleSaved = () => {
+    if (!stop) return;
+    const next = isSaved ? saved.filter((s) => s.id !== stop.id) : [...saved, stop];
+    setSaved(next);
+    writeJson(SAVED_KEY, next);
+  };
+
+  const { board, fetched, error, retry } = useBoard(stop?.id ?? null);
+
+  return (
+    <div className="planner">
+      <StopPicker value={stop} onChange={choose} />
+      {saved.length > 0 && (
+        <div className="commutes" role="group" aria-label="Saved stops">
+          {saved.map((s) => (
+            <button key={s.id} className="chip" aria-pressed={s.id === stop?.id} onClick={() => choose(s)}>
+              {s.name} <span className="muted">{s.code}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!stop ? (
+        <p className="muted planner-hint">
+          Type a stop’s name, or the number on the pole (it’s also on the real-time sign), to see the next buses.
+        </p>
+      ) : (
+        <>
+          <div className="results-head">
+            <p className={`status ${error ? 'warn' : ''}`} aria-live="polite">
+              <span className="live-dot" aria-hidden />
+              {error && board && fetched
+                ? `Couldn’t refresh, showing ${ago(fetched, now)}`
+                : error
+                  ? error
+                  : board && fetched
+                    ? board.live
+                      ? `Live, updated ${ago(fetched, now)}`
+                      : 'Timetable only: live times unavailable'
+                    : 'Checking buses…'}
+            </p>
+            <button className="save" aria-pressed={isSaved} onClick={toggleSaved}>
+              <Star size={14} strokeWidth={STROKE} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />
+              {isSaved ? 'Saved' : 'Save'}
+            </button>
+          </div>
+          <div className="list">
+            {error && !board ? (
+              <div className="state list-empty">
+                <button className="button" onClick={retry}>
+                  <RefreshCw size={16} strokeWidth={STROKE} aria-hidden /> Try again
+                </button>
+              </div>
+            ) : !board ? (
+              <p className="muted list-empty">Finding buses…</p>
+            ) : board.departures.length === 0 ? (
+              <p className="muted list-empty">No buses from this stop in the next 2 hours.</p>
+            ) : (
+              <ul aria-label={`Next buses from ${board.stop.name}, stop ${board.stop.code}`}>
+                {board.departures.map((d) => (
+                  <DepartureRow key={`${d.route}-${d.scheduled}-${d.to}`} d={d} now={now} onShow={onShowVehicle} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function DepartureRow({ d, now, onShow }: { d: StopDeparture; now: number; onShow: (id: string) => void }) {
+  const m = MODE_BY_ID.bus;
+  const Icon = MODE_ICONS.bus;
+  const at = d.expected ?? d.scheduled;
+  const late = d.expected === undefined ? undefined : Math.round((d.expected - d.scheduled) / 60_000);
+  const status = d.cancelled ? 'Cancelled' : late === undefined ? 'Scheduled' : delayText(late);
+  const content = (
+    <>
+      <span className="when">
+        <strong>{d.cancelled ? <s>{clock(d.scheduled)}</s> : clock(at)}</strong>
+        <span className="muted">{d.cancelled ? '' : inMinutes(Math.round((at - now) / 60_000))}</span>
+      </span>
+      <span className="row-icon" aria-hidden>
+        <Icon size={16} strokeWidth={STROKE} />
+      </span>
+      <span className="row-main">
+        <span className="row-title">
+          {d.route} to {d.to}
+        </span>
+        {d.operator && <span className="muted">{d.operator}</span>}
+      </span>
+      <span className={`delay stop-status ${d.cancelled || (late ?? 0) >= 5 ? 'late' : ''}`}>{status}</span>
+    </>
+  );
+  return (
+    <li>
+      {d.vehicle && !d.cancelled ? (
+        <button
+          className="row journey"
+          onClick={() => onShow(d.vehicle!)}
+          style={{ '--mode': m.color } as React.CSSProperties}
+          aria-label={`${clock(at)} ${d.route} to ${d.to}, ${status}. Show on map.`}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="row journey" style={{ '--mode': m.color } as React.CSSProperties}>
+          {content}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** A combobox that searches stops on the server by name or number. */
+function StopPicker({ value, onChange }: { value: BusStop | null; onChange: (s: BusStop) => void }) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [typing, setTyping] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+  const [found, setFound] = useState<BusStop[]>([]);
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    const q = typing?.trim();
+    if (!q) return setFound([]);
+    const controller = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/stops?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        .then((r) => r.json())
+        .then((list) => Array.isArray(list) && setFound(list))
+        .catch(() => {});
+    }, 150);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
+  }, [typing]);
+
+  const options = typing?.trim() ? found : browsing ? readStops(RECENT_KEY).filter((s) => s.id !== value?.id) : [];
+  const open = options.length > 0;
+
+  const choose = (s: BusStop) => {
+    onChange(s);
+    setTyping(null);
+    setBrowsing(false);
+    input.current?.blur();
+  };
+
+  return (
+    <div className="picker">
+      <label className="picker-label" htmlFor={`${id}-input`}>
+        Stop
+      </label>
+      <input
+        ref={input}
+        id={`${id}-input`}
+        className="picker-input"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-autocomplete="list"
+        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        placeholder="Name or stop number"
+        value={typing ?? (value ? `${value.name} · ${value.code}` : '')}
+        onFocus={(e) => {
+          e.target.select();
+          setBrowsing(true);
+          setActive(0);
+        }}
+        onChange={(e) => {
+          setTyping(e.target.value);
+          setActive(0);
+        }}
+        onBlur={() =>
+          setTimeout(() => {
+            setTyping(null);
+            setBrowsing(false);
+          }, 150)
+        }
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && open) {
+            e.preventDefault();
+            setActive((a) => (a + 1) % options.length);
+          } else if (e.key === 'ArrowUp' && open) {
+            e.preventDefault();
+            setActive((a) => (a - 1 + options.length) % options.length);
+          } else if (e.key === 'Enter' && open) {
+            e.preventDefault();
+            choose(options[Math.min(active, options.length - 1)]);
+          } else if (e.key === 'Escape') {
+            setTyping(null);
+            setBrowsing(false);
+          }
+        }}
+      />
+      {open && (
+        <ul className="picker-list" id={`${id}-list`} role="listbox" aria-label="Bus stops">
+          {options.map((s, i) => (
+            <li
+              key={s.id}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(s);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              {s.name} <span className="muted">· {s.code}</span>
+              {s.routes.length > 0 && (
+                <span className="stop-routes">
+                  {s.routes.slice(0, 8).join(' ')}
+                  {s.routes.length > 8 ? ' …' : ''}
+                </span>
+              )}
+              {!typing?.trim() && <span className="picker-tag">Recent</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

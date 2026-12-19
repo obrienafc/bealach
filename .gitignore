@@ -49,3 +49,6 @@ next-env.d.ts
 # Written by next dev
 AGENTS.md
 CLAUDE.md
+
+# bus timetable, ~14 MB: built by scripts/update-stops.mjs before each build
+/data/stops.json
