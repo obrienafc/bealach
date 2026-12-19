@@ -957,6 +957,92 @@ button.leg-button:hover {
   text-align: right;
 }
 
+/* A train's stops: scheduled, then actual or estimated */
+.card-train {
+  max-height: calc(100% - 2 * var(--s4));
+}
+.stops {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
+  flex: 1;
+}
+.stop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  max-height: 22rem;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 3.25rem 3.75rem;
+  gap: var(--s2);
+  align-items: baseline;
+  padding: var(--s2) 0 var(--s2) var(--s5);
+  font-size: var(--t-callout);
+}
+/* The line down the left, with a dot per stop: filled once passed. */
+.stop::before {
+  content: '';
+  position: absolute;
+  left: 0.375rem;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.stop:first-child::before {
+  top: 50%;
+}
+.stop:last-child::before {
+  bottom: 50%;
+}
+.stop::after {
+  content: '';
+  position: absolute;
+  left: 0.125rem;
+  top: calc(var(--s2) + 0.45em);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--mode, var(--text));
+  background: var(--bg);
+}
+.stop[data-passed='true']::after {
+  background: var(--mode, var(--text));
+}
+.stop[data-passed='true'] .stop-name,
+.stop[data-passed='true'] .stop-sched {
+  color: var(--text-2);
+}
+.stop[data-next='true'] .stop-name {
+  font-weight: 600;
+}
+.stop-usually {
+  display: block;
+  font-size: var(--t-caption);
+  color: var(--text-2);
+}
+.stop-sched {
+  color: var(--text-2);
+  text-align: right;
+}
+.stop-time {
+  text-align: right;
+  font-weight: 500;
+}
+.stop-time.late {
+  color: var(--late);
+}
+.stops-history {
+  margin-top: 0;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -1053,6 +1139,8 @@ button.leg-button:hover {
   }
   .app:has(.card) .maplibregl-ctrl-bottom-right {
     display: none;
+  }  .stop-list {
+    max-height: 32vh;
   }
 }
 

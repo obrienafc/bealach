@@ -207,6 +207,68 @@ export async function tick(env: Env) {
   return { feed: feed.length, pending: pending.length, due: due.length, recorded, failed };
 }
 
+// ---------------------------------------------------------------- typical delays
+
+/** Runs looked at for /typical. Train codes repeat daily, so this is about four weeks of runs. */
+const TYPICAL_DAYS = 28;
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+};
+
+/**
+ * How late a train usually is at each of its stops, from its recorded runs:
+ * the median, in seconds, of actual minus scheduled (arrival, or departure at
+ * the origin). Medians, so one bad evening doesn't skew it.
+ */
+export async function typical(env: Env, code: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT s.date, s.station, s.sched_arr, s.sched_dep, s.act_arr, s.act_dep
+       FROM stops s
+      WHERE s.code = ? AND s.date >= date('now', ?)`,
+  )
+    .bind(code, `-${TYPICAL_DAYS} days`)
+    .all<{ date: string; station: string; sched_arr: number | null; sched_dep: number | null; act_arr: number | null; act_dep: number | null }>();
+  const byStation = new Map<string, number[]>();
+  const dates = new Set<string>();
+  for (const r of results) {
+    dates.add(r.date);
+    const late =
+      r.act_arr !== null && r.sched_arr !== null
+        ? r.act_arr - r.sched_arr
+        : r.act_dep !== null && r.sched_dep !== null
+          ? r.act_dep - r.sched_dep
+          : null;
+    if (late === null) continue;
+    byStation.set(r.station, [...(byStation.get(r.station) ?? []), late]);
+  }
+  const runs = await env.DB.prepare(
+    `SELECT COUNT(*) AS runs, SUM(arrival_delay IS NOT NULL AND arrival_delay <= 300) AS on_time,
+            SUM(reached_destination = 0) AS short
+       FROM trains WHERE code = ? AND date >= date('now', ?)`,
+  )
+    .bind(code, `-${TYPICAL_DAYS} days`)
+    .first<{ runs: number; on_time: number | null; short: number | null }>();
+  return {
+    code,
+    days: TYPICAL_DAYS,
+    runs: runs?.runs ?? 0,
+    onTime: runs?.on_time ?? 0,
+    short: runs?.short ?? 0,
+    since: [...dates].sort()[0] ?? null,
+    stops: Object.fromEntries([...byStation].map(([station, xs]) => [station, { late: median(xs), runs: xs.length }])),
+  };
+}
+
+async function typicalResponse(env: Env, code: string) {
+  if (!/^[A-Z0-9]{1,8}$/i.test(code)) return Response.json({ error: 'Give a train code, like ?code=E932' }, { status: 400 });
+  return Response.json(await typical(env, code.toUpperCase()), {
+    headers: { 'Cache-Control': 'public, max-age=900', 'Access-Control-Allow-Origin': '*' },
+  });
+}
+
 // ---------------------------------------------------------------- worker
 
 export default {
@@ -214,9 +276,10 @@ export default {
     ctx.waitUntil(tick(env).then((r) => console.log(JSON.stringify(r))));
   },
 
-  // A small read-only summary, to check it's working.
+  // A small read-only summary, to check it's working, and /typical for the app.
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
+    if (url.pathname === '/typical') return typicalResponse(env, url.searchParams.get('code') ?? '');
     if (url.pathname !== '/') return new Response('Not found', { status: 404 });
     const [totals, today, latest] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS trains, MIN(date) AS since FROM trains').first(),

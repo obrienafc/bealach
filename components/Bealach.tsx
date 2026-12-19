@@ -6,6 +6,7 @@ import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
+import { TrainStops } from './TrainStops';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
 import { useIsDark, useReducedMotion } from './useAppearance';
@@ -389,8 +390,9 @@ function VehicleCard({
   const mode = MODE_BY_ID[v.mode];
   const Icon = MODE_ICONS[v.mode];
   const delay = delayText(v.delay);
+  const isTrain = v.mode === 'dart' || v.mode === 'commuter' || v.mode === 'intercity';
   return (
-    <aside className="card" aria-label={`${mode.label} ${v.label}`} style={{ '--mode': mode.color } as React.CSSProperties}>
+    <aside className={`card ${isTrain ? 'card-train' : ''}`} aria-label={`${mode.label} ${v.label}`} style={{ '--mode': mode.color } as React.CSSProperties}>
       <div className="card-head">
         <span className="card-icon" aria-hidden>
           <Icon size={20} strokeWidth={STROKE} />
@@ -418,25 +420,25 @@ function VehicleCard({
             <dd>{v.title}</dd>
           </div>
         )}
-        {v.departed && (
+        {!isTrain && v.departed && (
           <div>
             <dt>Scheduled departure</dt>
             <dd>{v.departed}</dd>
           </div>
         )}
-        {v.status && (
+        {!isTrain && v.status && (
           <div>
             <dt>{v.estimated ? 'Now' : 'Last seen'}</dt>
             <dd>{v.status}</dd>
           </div>
         )}
-        {v.next && (
+        {!isTrain && v.next && (
           <div>
             <dt>Next stop</dt>
             <dd>{v.next}</dd>
           </div>
         )}
-        {v.operator && (
+        {v.operator && !isTrain && (
           <div>
             <dt>Operator</dt>
             <dd>{v.operator}</dd>
@@ -449,6 +451,8 @@ function VehicleCard({
           </div>
         )}
       </dl>
+
+      {isTrain && <TrainStops code={v.label} />}
 
       <button className="button" aria-pressed={follow} onClick={onFollow}>
         <Crosshair size={16} strokeWidth={STROKE} aria-hidden />

@@ -81,3 +81,36 @@ export type Plan = {
 
 /** Irish Rail code, name, lat, lon, other names. Built by scripts/update-rail.mjs. */
 export type Station = [code: string, name: string, lat: number, lon: number, aliases: string[]];
+
+/** One stop in a train's calling pattern, for the live map's train card. */
+export type TrainStop = {
+  code: string;
+  name: string;
+  /** Scheduled arrival (departure at the origin), "HH:MM". */
+  sched: string;
+  /** When it actually got there, once it has. */
+  actual: string | null;
+  /** Minutes late when it got there. */
+  late: number | null;
+  /** Estimated time for stops still to come. */
+  estimate: string | null;
+  estimateLate: number | null;
+  /** "history": live delay plus how this train usually gains or loses; "live": Irish Rail's own estimate. */
+  basis: 'history' | 'live' | null;
+  /** Median minutes late here over recent recorded runs. */
+  usually: number | null;
+  usuallyRuns: number;
+  passed: boolean;
+  /** Irish Rail says the train is here now. */
+  here: boolean;
+};
+
+export type TrainDetail = {
+  code: string;
+  from: string;
+  to: string;
+  stops: TrainStop[];
+  /** Recorded runs of this train code over the last four weeks. */
+  history: { runs: number; onTime: number; short: number; since: string | null } | null;
+  updated: string;
+};

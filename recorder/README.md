@@ -12,6 +12,8 @@ times, so Bealach can show how punctual a train, station or line really is.
   it got there), `stops` (scheduled and actual times at each stop, in seconds
   after the service day's midnight, past 86400 after midnight) and `seen`
   (working state). See `migrations/0001_init.sql`.
+- **`/typical?code=E932`** gives a train's median lateness at each stop over
+  its last 28 days of runs, which the app's train card uses for estimates.
 - **Summary** at the workers.dev address: totals, today's on-time share
   (within 5 minutes at the destination) and the latest trains recorded.
 
