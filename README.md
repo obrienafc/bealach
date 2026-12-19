@@ -7,7 +7,7 @@ DART and commuter train moving right now, with how late it's running, where it
 was last seen and its next stop. Add a free NTA key and over a thousand Dublin
 Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
 
-[![Bealach showing 1,134 trains and buses across Ireland, with buses clustered around Dublin, Galway and Limerick](docs/screenshot.png)](docs/screenshot.png)
+[![Bealach planning Dublin Connolly to Howth Junction: the next DARTs and a commuter train with live arrival times, beside a map of Ireland's trains and buses](docs/screenshot.png)](docs/screenshot.png)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fobrienafc%2Fbealach&project-name=bealach&env=NTA_API_KEY&envDescription=Optional%3A%20free%20key%20from%20developer.nationaltransport.ie%20for%20buses%20and%20Luas&envLink=https%3A%2F%2Fdeveloper.nationaltransport.ie)
 
