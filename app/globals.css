@@ -657,6 +657,237 @@ button {
   color: var(--on-accent);
 }
 
+/* Planner: "which train gets me there". Two stacked fields share one rounded
+   box, with the swap button straddling them on the right. */
+
+.tabs {
+  align-self: stretch;
+}
+.tabs button {
+  flex: 1;
+  justify-content: center;
+  height: 2rem;
+}
+
+.panel > .planner {
+  flex-shrink: 1;
+  min-height: 0;
+}
+.planner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.planner > * {
+  flex-shrink: 0;
+}
+.planner > .list {
+  flex-shrink: 1;
+}
+
+.fields {
+  position: relative;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  padding-right: 2.75rem;
+}
+.picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 2.75rem;
+  padding: 0 var(--s2) 0 var(--s3);
+}
+.picker + .picker {
+  border-top: 0.5px solid var(--separator);
+}
+.picker:focus-within {
+  outline: 3px solid var(--focus);
+  border-radius: var(--radius-sm);
+  z-index: 1;
+}
+.picker-label {
+  width: 2.5rem;
+  flex: none;
+  font-size: var(--t-caption);
+  color: var(--text-2);
+}
+.picker-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-body); /* 16px or more stops iOS zooming on focus */
+  font-weight: 500;
+  outline: none;
+}
+.picker-input::placeholder {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.field-action,
+.swap {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  flex: none;
+}
+.field-action:hover,
+.swap:hover {
+  background: var(--fill);
+}
+.swap {
+  position: absolute;
+  right: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5px var(--separator);
+}
+.swap:disabled,
+.field-action:disabled {
+  color: var(--text-2);
+  cursor: default;
+}
+.pulse {
+  animation: pulse 1s var(--ease) infinite alternate;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+.picker-list {
+  position: absolute;
+  top: calc(100% + var(--s1));
+  left: 0;
+  right: -2.75rem;
+  z-index: 5;
+  list-style: none;
+  margin: 0;
+  padding: var(--s1);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.picker-list li {
+  padding: var(--s2) var(--s3);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-list li[aria-selected='true'] {
+  background: var(--fill);
+}
+.field-error {
+  font-size: var(--t-caption);
+  color: var(--late);
+}
+
+.commutes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.commutes .chip[aria-pressed='true'] {
+  background: var(--fill);
+  border-color: transparent;
+}
+.commutes .chip[aria-pressed='false'] {
+  color: var(--text);
+  text-decoration: none;
+}
+.commutes .chip svg {
+  color: var(--accent);
+}
+
+.planner-hint {
+  font-size: var(--t-callout);
+}
+
+.results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 1.75rem;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--accent);
+  font-size: var(--t-caption);
+  font-weight: 500;
+}
+.save[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.list-label {
+  padding: var(--s3) var(--s3) var(--s1);
+  font-size: var(--t-footnote);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.row.journey {
+  gap: var(--s3);
+}
+div.row.journey:hover {
+  background: transparent;
+}
+.when,
+.arrive {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.when {
+  min-width: 3.25rem;
+  white-space: nowrap;
+}
+.when strong {
+  font-size: var(--t-body);
+}
+.when .muted {
+  font-size: var(--t-caption);
+}
+.arrive {
+  align-items: flex-end;
+  font-size: var(--t-callout);
+  font-weight: 600;
+}
+.arrive .delay {
+  font-weight: 400;
+}
+.arrive .delay.late {
+  font-weight: 600;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The card sits above the map's own controls on wide screens. */
 .app:has(.card) .maplibregl-ctrl-bottom-right {
   right: calc(21.5rem + 2 * var(--s4) - 10px);
