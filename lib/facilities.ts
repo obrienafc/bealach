@@ -1,3 +1,4 @@
+import type { BusDetail } from './journeys';
 import type { Vehicle } from './vehicles';
 
 // What's on board, by type of service, for the train and tram cards. From
@@ -85,4 +86,23 @@ export function facilities(v: Pick<Vehicle, 'mode' | 'title'>): Facility[] | nul
     default:
       return null;
   }
+}
+
+/**
+ * What's on one bus, from its fleet record. Only what the record supports:
+ * a feature bustimes.org doesn't list may still be there, so USB and sockets
+ * are shown when listed and left out otherwise. Town and city buses have no
+ * toilet and are low-floor with a wheelchair space; coaches vary, so those
+ * two are left out for coaches.
+ */
+export function busFacilities(bus: BusDetail): Facility[] {
+  const list: Facility[] = [];
+  const features = bus.features ?? [];
+  const usb = features.filter((f) => /^USB/i.test(f));
+  if (!bus.coach) list.push({ label: 'Toilet', has: false });
+  if (bus.deck) list.push({ label: 'Upper deck', has: bus.deck === 2 });
+  if (usb.length) list.push({ label: 'USB charging', has: true, note: usb.join(', ') });
+  if (features.some((f) => /power socket/i.test(f))) list.push({ label: 'Power sockets', has: true });
+  if (!bus.coach) list.push({ label: 'Wheelchair space', has: true });
+  return list;
 }

@@ -8,7 +8,8 @@ import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
 import { TrainStops } from './TrainStops';
 import { trainPhoto } from '@/lib/trainPhotos';
-import { facilities, type Facility } from '@/lib/facilities';
+import { busFacilities, facilities, type Facility } from '@/lib/facilities';
+import type { BusDetail } from '@/lib/journeys';
 import { ThemeToggle } from './ThemeToggle';
 import { TransitMap } from './TransitMap';
 import { useIsDark, useReducedMotion } from './useAppearance';
@@ -393,7 +394,11 @@ function VehicleCard({
   const Icon = MODE_ICONS[v.mode];
   const delay = delayText(v.delay);
   const isTrain = v.mode === 'dart' || v.mode === 'commuter' || v.mode === 'intercity';
-  const photo = trainPhoto(v);
+  const busId = v.mode === 'bus' && v.id.startsWith('bus:') ? v.id.slice(4) : null;
+  const bus = useBus(busId);
+  // The bus photos are double-deckers, so not for a bus known to be single-deck.
+  const photo = bus?.deck === 1 ? null : trainPhoto(v);
+  const busModel = bus ? [bus.fuel && FUEL[bus.fuel], bus.model].filter(Boolean).join(' · ') : '';
   return (
     <aside className={`card ${isTrain ? 'card-train' : ''}`} aria-label={`${mode.label} ${v.label}`} style={{ '--mode': mode.color } as React.CSSProperties}>
       {photo && (
@@ -429,7 +434,7 @@ function VehicleCard({
       </div>
 
       {delay && <p className={`card-delay ${(v.delay ?? 0) >= 5 ? 'late' : ''}`}>{delay}</p>}
-      <OnBoard list={facilities(v)} />
+      <OnBoard list={busId ? (bus ? busFacilities(bus) : null) : facilities(v)} />
       {v.estimated && (
         <p className="card-note">Luas trams don’t share their location, so this is estimated from the timetable and live delays.</p>
       )}
@@ -465,6 +470,24 @@ function VehicleCard({
             <dd>{v.operator}</dd>
           </div>
         )}
+        {bus?.fleet && (
+          <div>
+            <dt>Fleet number</dt>
+            <dd>{bus.fleet}</dd>
+          </div>
+        )}
+        {bus?.reg && (
+          <div>
+            <dt>Registration</dt>
+            <dd>{bus.reg}</dd>
+          </div>
+        )}
+        {busModel && (
+          <div>
+            <dt>Bus</dt>
+            <dd>{busModel}</dd>
+          </div>
+        )}
         {v.seen && (
           <div>
             <dt>Position from</dt>
@@ -475,13 +498,13 @@ function VehicleCard({
 
       {isTrain && <TrainStops code={v.label} />}
 
-      {v.mode === 'bus' && v.id.startsWith('bus:') && (
+      {bus && busId && (
         <p className="card-note">
-          {/* bustimes.org keys its fleet pages by NTA's vehicle ID; its users add fleet number, reg and model. */}
-          <a href={`https://bustimes.org/vehicles/ie-${encodeURIComponent(v.id.slice(4))}`} target="_blank" rel="noreferrer">
-            This bus on bustimes.org
+          Bus details from{' '}
+          <a href={`https://bustimes.org/vehicles/ie-${encodeURIComponent(busId)}`} target="_blank" rel="noreferrer">
+            bustimes.org
           </a>{' '}
-          (fleet number, model, history)
+          contributors, as of {bus.updated}.
         </p>
       )}
 
@@ -491,6 +514,26 @@ function VehicleCard({
       </button>
     </aside>
   );
+}
+
+const FUEL: Record<string, string> = { electric: 'Electric', hybrid: 'Hybrid', hydrogen: 'Hydrogen' };
+
+/** One bus's fleet record by NTA vehicle ID, or null while loading or unknown. */
+function useBus(id: string | null) {
+  const [bus, setBus] = useState<(BusDetail & { updated: string }) | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    fetch(`/api/bus?id=${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => live && setBus(b))
+      .catch(() => {});
+    return () => {
+      live = false;
+      setBus(null);
+    };
+  }, [id]);
+  return bus;
 }
 
 /** A short checklist of what's on board: toilet, Wi-Fi, sockets, food, bikes. */

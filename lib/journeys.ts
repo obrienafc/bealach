@@ -132,3 +132,17 @@ export type Notice =
   | { kind: 'line'; mode: import('./vehicles').Mode; title: string; text: string };
 
 export type Notices = { notices: Notice[]; running: number; updated: string };
+
+/** One bus, from the fleet snapshot in data/fleet.json (bustimes.org contributors). */
+export type BusDetail = {
+  fleet?: string;
+  reg?: string;
+  model?: string;
+  fuel?: 'diesel' | 'hybrid' | 'electric' | 'hydrogen' | string;
+  /** 1: single deck; 2: double deck. */
+  deck?: 1 | 2;
+  coach?: boolean;
+  /** As bustimes.org lists them: 'USB-A', 'USB-C', 'power sockets'. */
+  features?: string[];
+  operator?: string;
+};
