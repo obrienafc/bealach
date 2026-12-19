@@ -400,9 +400,9 @@ function VehicleCard({
         <figure className="card-photo">
           {/* Small, fixed images from public/; next/image would add nothing here. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.src} alt={`Usual train on this service: ${photo.type}`} width={960} height={640} decoding="async" />
+          <img src={photo.src} alt={`Usual ${photo.kind} on this service: ${photo.type}`} width={960} height={640} decoding="async" style={photo.position ? { objectPosition: photo.position } : undefined} />
           <figcaption>
-            Usual train: {photo.type.split(',')[0]}. Photo{' '}
+            Usual {photo.kind}: {photo.type.split(',')[0]}. Photo{' '}
             <a href={photo.source} target="_blank" rel="noreferrer">
               {photo.credit}
             </a>
@@ -474,6 +474,16 @@ function VehicleCard({
       </dl>
 
       {isTrain && <TrainStops code={v.label} />}
+
+      {v.mode === 'bus' && v.id.startsWith('bus:') && (
+        <p className="card-note">
+          {/* bustimes.org keys its fleet pages by NTA's vehicle ID; its users add fleet number, reg and model. */}
+          <a href={`https://bustimes.org/vehicles/ie-${encodeURIComponent(v.id.slice(4))}`} target="_blank" rel="noreferrer">
+            This bus on bustimes.org
+          </a>{' '}
+          (fleet number, model, history)
+        </p>
+      )}
 
       <button className="button" aria-pressed={follow} onClick={onFollow}>
         <Crosshair size={16} strokeWidth={STROKE} aria-hidden />

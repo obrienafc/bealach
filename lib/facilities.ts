@@ -41,7 +41,7 @@ export function facilities(v: Pick<Vehicle, 'mode' | 'title'>): Facility[] | nul
         { label: 'Toilet', has: false },
         { label: 'Wi-Fi', has: true },
         { label: 'Power sockets', has: false },
-        { label: 'Food and drink', has: false },
+        { label: 'Food and drink served', has: false },
         commuterBikes(),
       ];
     case 'commuter':
@@ -49,7 +49,7 @@ export function facilities(v: Pick<Vehicle, 'mode' | 'title'>): Facility[] | nul
         { label: 'Toilet', has: true },
         { label: 'Wi-Fi', has: true },
         { label: 'Power sockets', has: false },
-        { label: 'Food and drink', has: false },
+        { label: 'Food and drink served', has: false },
         commuterBikes(),
       ];
     case 'intercity': {
@@ -58,15 +58,15 @@ export function facilities(v: Pick<Vehicle, 'mode' | 'title'>): Facility[] | nul
           { label: 'Toilet', has: true },
           { label: 'Wi-Fi', has: true, note: 'NI Railways WIFI' },
           { label: 'Power sockets', has: true },
-          { label: 'Food and drink', has: true, note: 'Café or trolley, varies by train' },
+          { label: 'Food and drink served', has: true, note: 'Café or trolley, varies by train' },
           { label: 'Bikes', has: 'some', note: 'Book a space before you travel' },
         ];
       }
       const food: Facility = route.includes('cork')
-        ? { label: 'Food and drink', has: true, note: 'Trolley on every Dublin–Cork train' }
+        ? { label: 'Food and drink served', has: true, note: 'Trolley on every Dublin–Cork train' }
         : route.includes('tralee') || route.includes('galway')
-          ? { label: 'Food and drink', has: 'some', note: 'Trolley on some trains' }
-          : { label: 'Food and drink', has: false };
+          ? { label: 'Food and drink served', has: 'some', note: 'Trolley on some trains' }
+          : { label: 'Food and drink served', has: false };
       return [
         { label: 'Toilet', has: true },
         { label: 'Wi-Fi', has: true, note: 'Irish Rail - WiFi' },
