@@ -146,3 +146,21 @@ export type BusDetail = {
   features?: string[];
   operator?: string;
 };
+
+/** A bus stop: GTFS stop ID, the number on its pole, name and position. */
+export type BusStop = { id: string; code: string; name: string; lat: number; lon: number; routes: string[] };
+
+/** One departure from a stop. Times are epoch milliseconds. */
+export type StopDeparture = {
+  route: string;
+  to: string;
+  operator?: string;
+  scheduled: number;
+  /** Scheduled time plus the live delay; missing when there's no live data for this trip. */
+  expected?: number;
+  cancelled?: boolean;
+  /** The bus's ID on the live map ("bus:123"), when it's reporting. */
+  vehicle?: string;
+};
+
+export type StopBoard = { stop: BusStop; departures: StopDeparture[]; live: boolean; updated: string };

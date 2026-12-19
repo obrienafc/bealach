@@ -65,6 +65,15 @@ them along so the motion is easy to follow.
 - **`recorder/`** is a Cloudflare Worker that saves every Irish Rail train's
   scheduled and actual times to D1 each minute, building punctuality history.
   See [recorder/README.md](recorder/README.md).
+- **`/api/stops?q=1358`** finds bus stops by name or pole number, and
+  **`/api/stop?id=1358`** lists the next buses from one, with live delays
+  from NTA's TripUpdates matched by route, direction and start time.
+  `scripts/update-stops.mjs` builds the timetable (`data/stops.json`, ~14 MB,
+  not committed) from the national GTFS feed before each build; run it once
+  locally before `npm run dev`.
+- **Bus details** (fleet number, model, features) come from
+  `data/fleet.json`, a snapshot of bustimes.org's vehicle records made by
+  `node scripts/update-fleet.mjs`, run by hand now and then.
 - **Changes** are found by `lib/connections.ts` with the connection scan
   algorithm over every train running today, then a backward pass so each
   option leaves as late as it can for the same arrival. Waits over three

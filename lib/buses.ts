@@ -21,6 +21,13 @@ const ROUTES = new Map(
 // of service). Past this age, a position is more likely wrong than late.
 const MAX_AGE_S = 600;
 
+/** Route name, long name and operator from the timetable snapshot, by realtime or static route ID. */
+export function routeInfo(id: string) {
+  const r = ROUTES.get(routeKey(id));
+  return r ? { name: r.name, long: r.long, operator: r.operator.replace(/^Bus Átha Cliath – /, '') } : undefined;
+}
+export { routeKey };
+
 export const busesEnabled = () => Boolean(process.env.NTA_API_KEY);
 
 // GTFS-Realtime as JSON. Field names follow the protobuf (snake_case), but

@@ -6,6 +6,7 @@ import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
 import { GitHubMark, MODE_ICONS, STROKE } from './icons';
 import { Planner } from './Planner';
+import { StopBoard } from './StopBoard';
 import { TrainStops } from './TrainStops';
 import { trainPhoto } from '@/lib/trainPhotos';
 import { busFacilities, facilities, type Facility } from '@/lib/facilities';
@@ -58,8 +59,9 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const [hidden, setHidden] = useState<Set<Mode>>(new Set());
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'map' | 'list'>('map');
-  // "Trains": which train gets me there. "Live map": everything moving now.
-  const [tab, setTab] = useState<'plan' | 'live'>('plan');
+  // "Trains": which train gets me there. "Bus stops": what's coming to my stop.
+  // "Live map": everything moving now.
+  const [tab, setTab] = useState<'plan' | 'stops' | 'live'>('plan');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [follow, setFollow] = useState(false);
   // Read on first render (the map is created client-side only), so the
@@ -145,12 +147,13 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
 
   const trainModes = useMemo(() => new Map(trains.vehicles.map((v) => [v.label, v.mode])), [trains.vehicles]);
   const modeOf = useCallback((code: string) => trainModes.get(code), [trainModes]);
-  const showTrain = useCallback((code: string) => {
-    setSelectedId(`train:${code}`);
+  const showVehicle = useCallback((id: string) => {
+    setSelectedId(id);
     setFollow(true);
     // On a phone the planner covers the map, so step aside.
     if (innerWidth < 768) setTab('live');
   }, []);
+  const showTrain = useCallback((code: string) => showVehicle(`train:${code}`), [showVehicle]);
 
   const noun = busesEnabled ? (visible.length === 1 ? 'vehicle' : 'vehicles') : visible.length === 1 ? 'train' : 'trains';
 
@@ -173,7 +176,7 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
         </a>
       </div>
 
-      <section className={`panel ${tab === 'plan' || view === 'list' ? 'expanded' : ''}`} aria-label="Bealach">
+      <section className={`panel ${tab !== 'live' || view === 'list' ? 'expanded' : ''}`} aria-label="Bealach">
         <header className="brand">
           <h1 className="wordmark">
             bealach<span aria-hidden>.</span>
@@ -189,13 +192,20 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
           <button role="radio" aria-checked={tab === 'plan'} onClick={() => setTab('plan')}>
             Trains <span className="num">(01)</span>
           </button>
+          {busesEnabled && (
+            <button role="radio" aria-checked={tab === 'stops'} onClick={() => setTab('stops')}>
+              Bus stops <span className="num">(02)</span>
+            </button>
+          )}
           <button role="radio" aria-checked={tab === 'live'} onClick={() => setTab('live')}>
-            Live map <span className="num">(02)</span>
+            Live map <span className="num">({busesEnabled ? '03' : '02'})</span>
           </button>
         </div>
 
         {tab === 'plan' ? (
           <Planner now={now} modeOf={modeOf} onShowTrain={showTrain} />
+        ) : tab === 'stops' ? (
+          <StopBoard now={now} onShowVehicle={showVehicle} />
         ) : (
           <>
           <div className="hero" aria-live="polite">
