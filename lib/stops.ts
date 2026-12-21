@@ -2,10 +2,11 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { routeInfo, routeKey } from './buses';
-import type { BusStop, StopBoard, StopDeparture } from './journeys';
+import type { BusStop, RouteReliability, StopBoard, StopDeparture } from './journeys';
 import { serviceDayStart } from './luas';
 import { ntaFeed } from './nta';
 import { irishNow } from './plan';
+import { RECORDER } from './train';
 
 // Bus stop search and departures. The timetable is data/stops.json, built by
 // scripts/update-stops.mjs at build time (it's too big to commit). Live delays
@@ -207,6 +208,8 @@ function delayAt(u: TripUpdate, stopId: string, position: number) {
 const WINDOW_BEFORE = 2 * 60; // still show a bus due a couple of minutes ago
 const WINDOW_AFTER = 2 * 3600;
 const MAX_DEPARTURES = 15;
+/** How long after a trip's first departure it may still be untracked before it's flagged. */
+const GHOST_GRACE = 5 * 60;
 
 /** Next departures from a stop, by stop number or GTFS stop ID. */
 export async function stopBoard(ref: string): Promise<StopBoard> {
@@ -244,6 +247,12 @@ export async function stopBoard(ref: string): Promise<StopBoard> {
           const u = feeds?.byTrip.get(key);
           const delay = u ? delayAt(u, stop.id, pos) : undefined;
           const scheduled = dayStart + at * 1000;
+          const vehicle = feeds?.busByTrip.get(key);
+          // A trip that should have left its first stop a few minutes ago with
+          // no bus reporting for it is likely not running. Trip updates don't
+          // count: NTA publishes them for trips that haven't started yet.
+          const started = nowMs > dayStart + (start + GHOST_GRACE) * 1000;
+          const tracking = !feeds ? undefined : vehicle ? 'live' : started ? 'missing' : undefined;
           const expected = delay === undefined ? undefined : scheduled + delay * 1000;
           if ((expected ?? scheduled) < nowMs - WINDOW_BEFORE * 1000) continue;
           departures.push({
@@ -253,17 +262,102 @@ export async function stopBoard(ref: string): Promise<StopBoard> {
             scheduled,
             expected,
             cancelled: u?.trip.schedule_relationship === 'CANCELED' || undefined,
-            vehicle: feeds?.busByTrip.get(key),
+            vehicle,
+            tracking,
           });
         }
       }
     }
   }
+  const reliability = s === undefined ? undefined : await stopReliability(ix, s, today).catch(() => undefined);
   departures.sort((a, b) => (a.expected ?? a.scheduled) - (b.expected ?? b.scheduled));
   return {
     stop,
     departures: departures.slice(0, MAX_DEPARTURES),
     live: Boolean(feeds),
     updated: new Date(feeds?.at ?? nowMs).toISOString(),
+    reliability,
   };
+}
+
+// ---------------------------------------------------------------- ghost buses
+
+const RELIABILITY_DAYS = 7;
+/** A route needs this many trips with samples before its figure is shown. */
+const MIN_TRIPS = 10;
+/** A trip only counts if the recorder sampled the feed at least this often while it ran. */
+const MIN_SAMPLES = 2;
+const reliabilityCache = new Map<number, { at: number; value: StopBoard['reliability'] }>();
+
+/**
+ * For each route at a stop: of the timetabled trips calling there in the last
+ * week that finished while the recorder was sampling NTA's feed, how many had
+ * a bus reporting. Trips with no bus are ghosts, or buses that ran without
+ * tracking; riders can't tell the difference either.
+ */
+async function stopReliability(ix: Index, s: number, today: string): Promise<StopBoard['reliability']> {
+  const hit = reliabilityCache.get(s);
+  if (hit && Date.now() - hit.at < 15 * 60_000) return hit.value;
+
+  const dates: string[] = [];
+  for (let d = today, i = 0; i < RELIABILITY_DAYS; i++, d = previousDay(d)) dates.push(d);
+  const calls = ix.calls.get(s) ?? [];
+  const routeIds = new Set<string>();
+  for (const [p] of calls) for (const g of ix.groups.get(p) ?? []) routeIds.add(ix.t.routes[ix.t.trips[g][1]]);
+  if (!routeIds.size) return undefined;
+
+  const res = await fetch(
+    `${RECORDER}/bus-trips?dates=${dates.join(',')}&routes=${encodeURIComponent([...routeIds].join(','))}`,
+    { signal: AbortSignal.timeout(2500), next: { revalidate: 300 } },
+  );
+  if (!res.ok) return undefined;
+  const { seen, samples } = (await res.json()) as { seen: Record<string, string[]>; samples: number[] };
+  const seenSets = Object.fromEntries(Object.entries(seen).map(([d, keys]) => [d, new Set(keys)]));
+  /** Samples taken between two epoch seconds. */
+  const sampledBetween = (from: number, to: number) => {
+    let lo = 0;
+    let hi = samples.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (samples[mid] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    let n = 0;
+    for (let i = lo; i < samples.length && samples[i] <= to && n < MIN_SAMPLES; i++) n++;
+    return n;
+  };
+
+  const nowS = Date.now() / 1000;
+  const byRoute = new Map<string, RouteReliability>();
+  for (const date of dates) {
+    const dayStart = serviceDayStart(date) / 1000;
+    for (const [p] of calls) {
+      const duration = ix.offsets[p][ix.offsets[p].length - 1] + 60;
+      for (const g of ix.groups.get(p) ?? []) {
+        const [, r, dir, , svc, gaps] = ix.t.trips[g];
+        if (!runsOn(ix.t.services[svc], date)) continue;
+        const routeId = ix.t.routes[r];
+        const name = routeInfo(routeId)?.name ?? routeId;
+        const entry = byRoute.get(name) ?? { route: name, expected: 0, tracked: 0 };
+        let start = 0;
+        for (const gap of gaps) {
+          start += gap;
+          const from = dayStart + start;
+          const to = from + duration;
+          if (to > nowS || sampledBetween(from, to) < MIN_SAMPLES) continue;
+          entry.expected++;
+          if (seenSets[date]?.has(`${routeKey(routeId)}|${dir}|${start}`)) entry.tracked++;
+        }
+        byRoute.set(name, entry);
+      }
+    }
+  }
+  const routes = [...byRoute.values()]
+    .filter((r) => r.expected >= MIN_TRIPS)
+    .sort((a, b) => a.tracked / a.expected - b.tracked / b.expected);
+  const value = routes.length && samples.length
+    ? { days: RELIABILITY_DAYS, since: new Date(samples[0] * 1000).toISOString(), routes }
+    : undefined;
+  reliabilityCache.set(s, { at: Date.now(), value });
+  return value;
 }

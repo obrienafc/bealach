@@ -77,6 +77,13 @@ them along so the motion is easy to follow.
   on irishrail.ie to yes/no facts and finds a Wikimedia Commons photo via
   Wikidata. Irish Rail's own text and photos aren't copied: its terms of use
   forbid reproducing them, so the app links to the station page instead.
+- **Ghost buses**: the recorder also reads NTA's vehicle positions every
+  three minutes and saves which timetabled bus trips had a bus reporting
+  (`bus_trips`, with each sample's time in `bus_samples`). A stop's board
+  flags a departure "Not tracking" once it's 5 minutes past its first stop
+  with no bus, and shows each route's share of buses that showed up over
+  the last 7 days. The Worker needs the NTA key as a secret:
+  `wrangler secret put NTA_API_KEY`.
 - **Bus details** (fleet number, model, features) come from
   `data/fleet.json`, a snapshot of bustimes.org's vehicle records made by
   `node scripts/update-fleet.mjs`, run by hand now and then.

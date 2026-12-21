@@ -149,10 +149,49 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
                 ))}
               </ul>
             )}
+            {board?.reliability && <Reliability r={board.reliability} />}
           </div>
         </>
       )}
     </div>
+  );
+}
+
+/** Of each route's timetabled buses at this stop lately, how many showed up on live tracking. */
+function Reliability({ r }: { r: NonNullable<Board['reliability']> }) {
+  const since = new Date(r.since);
+  const recent = Date.now() - since.getTime() < r.days * 86_400_000;
+  const period = recent
+    ? `since ${new Intl.DateTimeFormat('en-IE', { timeZone: 'Europe/Dublin', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(since)}`
+    : `in the last ${r.days} days`;
+  return (
+    <section className="ghosts" aria-labelledby="ghosts-title">
+      <p className="list-label" id="ghosts-title">
+        Buses that showed up
+      </p>
+      <p className="muted ghosts-note">
+        Timetabled buses at this stop that appeared on live tracking, {period}. The rest are likely ghost buses.
+      </p>
+      <ul>
+        {r.routes.slice(0, 8).map((x) => {
+          const share = Math.round((100 * x.tracked) / x.expected);
+          return (
+            <li key={x.route} className={share < 85 ? 'poor' : undefined}>
+              <span className="ghosts-route">{x.route}</span>
+              <span className="ghosts-bar" aria-hidden>
+                <span style={{ width: `${share}%` }} />
+              </span>
+              <span className="ghosts-share">
+                {share}%<span className="visually-hidden"> of {x.expected} buses</span>
+              </span>
+              <span className="muted ghosts-count" aria-hidden>
+                {x.tracked}/{x.expected}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -161,7 +200,8 @@ function DepartureRow({ d, now, onShow }: { d: StopDeparture; now: number; onSho
   const Icon = MODE_ICONS.bus;
   const at = d.expected ?? d.scheduled;
   const late = d.expected === undefined ? undefined : Math.round((d.expected - d.scheduled) / 60_000);
-  const status = d.cancelled ? 'Cancelled' : late === undefined ? 'Scheduled' : delayText(late);
+  const ghost = !d.cancelled && d.tracking === 'missing';
+  const status = d.cancelled ? 'Cancelled' : ghost ? 'Not tracking' : late === undefined ? 'Scheduled' : delayText(late);
   const content = (
     <>
       <span className="when">
@@ -177,7 +217,12 @@ function DepartureRow({ d, now, onShow }: { d: StopDeparture; now: number; onSho
         </span>
         {d.operator && <span className="muted">{d.operator}</span>}
       </span>
-      <span className={`delay stop-status ${d.cancelled || (late ?? 0) >= 5 ? 'late' : ''}`}>{status}</span>
+      <span
+        className={`delay stop-status ${d.cancelled || ghost || (late ?? 0) >= 5 ? 'late' : ''}`}
+        title={ghost ? 'This bus should be on its way, but no bus is reporting for it. It may not run.' : undefined}
+      >
+        {status}
+      </span>
     </>
   );
   return (
