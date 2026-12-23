@@ -1,6 +1,7 @@
 'use client';
 
 import { Crosshair, List, Map as MapIcon, RefreshCw, Search, X } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODE_BY_ID, MODES, type Mode, type Vehicle } from '@/lib/vehicles';
 import { ago, delayText } from './format';
@@ -20,7 +21,6 @@ import { useFeed } from './useFeed';
 
 const TRAINS_EVERY = 20_000;
 const BUSES_EVERY = 30_000;
-const LUAS_EVERY = 30_000;
 // Irish Rail refreshes about once a minute; after this long, say so.
 const STALE_AFTER = 3 * 60_000;
 
@@ -53,7 +53,6 @@ function readParams() {
 export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const trains = useFeed('/api/trains', TRAINS_EVERY);
   const buses = useFeed(busesEnabled ? '/api/buses' : null, BUSES_EVERY);
-  const trams = useFeed(busesEnabled ? '/api/luas' : null, LUAS_EVERY);
   const dark = useIsDark();
   const reducedMotion = useReducedMotion();
   const now = useNow(5_000);
@@ -61,7 +60,7 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   const [hidden, setHidden] = useState<Set<Mode>>(new Set());
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'map' | 'list'>('map');
-  // "Trains": which train gets me there. "Bus stops": what's coming to my stop.
+  // "Trains": which train gets me there. "Stops": what's coming to my bus or Luas stop.
   // "Stations": one station's trains and facilities. "Live map": everything moving now.
   const [tab, setTab] = useState<'plan' | 'stops' | 'stations' | 'live'>('plan');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -106,8 +105,8 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
   }, []);
 
   const all = useMemo(
-    () => [...trains.vehicles, ...trams.vehicles, ...buses.vehicles],
-    [trains.vehicles, trams.vehicles, buses.vehicles],
+    () => [...trains.vehicles, ...buses.vehicles],
+    [trains.vehicles, buses.vehicles],
   );
   const searched = useMemo(() => all.filter((v) => matches(v, query.trim())), [all, query]);
   const visible = useMemo(() => searched.filter((v) => !hidden.has(v.mode)), [searched, hidden]);
@@ -127,9 +126,10 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
     [wide, Boolean(selected)], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // Trains always; buses and Luas with an NTA key.
-  const modes = MODES.filter((m) => busesEnabled || (m.mode !== 'bus' && m.mode !== 'luas'));
-  const loading = trains.loading || buses.loading || trams.loading;
+  // Trains always; buses with an NTA key. Luas trams don't share their
+  // location, so they're on the Stops tab and not the map.
+  const modes = MODES.filter((m) => m.mode !== 'luas' && (busesEnabled || m.mode !== 'bus'));
+  const loading = trains.loading || buses.loading;
   const failed = trains.error && trains.vehicles.length === 0 && !trains.loading;
   const updated = trains.updated;
   const stale = updated ? now - updated.getTime() > STALE_AFTER : false;
@@ -196,7 +196,7 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
           </button>
           {busesEnabled && (
             <button role="radio" aria-checked={tab === 'stops'} onClick={() => setTab('stops')}>
-              Bus stops <span className="num">(02)</span>
+              Stops <span className="num">(02)</span>
             </button>
           )}
           <button role="radio" aria-checked={tab === 'stations'} onClick={() => setTab('stations')}>
@@ -310,8 +310,13 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
           </>
         )}
 
+        <nav className="more" aria-label="More from Bealach">
+          <Link href="/league">League table</Link>
+          <Link href="/refunds">Delay refunds</Link>
+          <Link href="/report">Commute report</Link>
+        </nav>
         <footer className="credits">
-          Train data: Iarnród Éireann{busesEnabled ? '. Bus and Luas data: NTA, CC BY 4.0' : ''}.{' '}
+          Train data: Iarnród Éireann{busesEnabled ? '. Buses: NTA, CC BY 4.0. Luas: TII' : ''}.{' '}
           Built by <a href="https://patrickob.tech">Patrick O’Brien</a>.
         </footer>
       </section>
@@ -452,9 +457,6 @@ function VehicleCard({
 
       {delay && <p className={`card-delay ${(v.delay ?? 0) >= 5 ? 'late' : ''}`}>{delay}</p>}
       <OnBoard list={busId ? (bus ? busFacilities(bus) : null) : facilities(v)} />
-      {v.estimated && (
-        <p className="card-note">Luas trams don’t share their location, so this is estimated from the timetable and live delays.</p>
-      )}
 
       <dl className="facts">
         {v.title && v.to && (
@@ -471,7 +473,7 @@ function VehicleCard({
         )}
         {!isTrain && v.status && (
           <div>
-            <dt>{v.estimated ? 'Now' : 'Last seen'}</dt>
+            <dt>Last seen</dt>
             <dd>{v.status}</dd>
           </div>
         )}

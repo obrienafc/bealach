@@ -26,3 +26,22 @@ npm install
 npm run migrate   # apply migrations to the remote database
 npm run deploy
 ```
+
+## Arrivals
+
+Irish Rail's feed often marks a train finished before its arrival time is
+filled in, so a run without one is retried (`seen.retry_at`) until four hours
+after it was due. Runs recorded before 24 December 2026 can be missing it.
+
+Some final arrivals are typed in by hand. They're kept where the train was
+tracked up to the stop before, and dropped where it wasn't (mostly Belfast and
+Waterford), because there they're usually just the scheduled time.
+
+## Endpoints for the app
+
+- `/typical?code=E932`: a train's usual delay at each stop
+- `/bus-trips?dates=…&routes=…` and `/bus-day?date=YYYYMMDD`: bus trips seen
+- `/punctuality`: trains and routes, least punctual first
+- `/runs?from=&to=&start=&end=`: recorded trains between two stations
+- `/change?a=&at=&b=&bt=`: days a change from train a to train b was recorded
+- `/late`: trains an hour or more late in the last two weeks

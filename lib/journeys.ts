@@ -50,6 +50,8 @@ export type ItineraryLeg =
       late?: number;
       /** Times are from the train's live movements, not the timetable. */
       live: boolean;
+      /** After a change: on how many recorded days you'd have caught this train. */
+      odds?: { made: number; days: number };
     }
   | { kind: 'link'; from: string; to: string; minutes: number; via: string };
 
@@ -147,8 +149,16 @@ export type BusDetail = {
   operator?: string;
 };
 
-/** A bus stop: GTFS stop ID, the number on its pole, name and position. */
-export type BusStop = { id: string; code: string; name: string; lat: number; lon: number; routes: string[] };
+/** A bus stop (GTFS stop ID, the number on its pole, name, position) or a Luas stop ("luas:ABB", its line as the code). */
+export type BusStop = {
+  id: string;
+  code: string;
+  name: string;
+  lat: number;
+  lon: number;
+  routes: string[];
+  luas?: 'Red' | 'Green';
+};
 
 /** One departure from a stop. Times are epoch milliseconds. */
 export type StopDeparture = {
@@ -167,6 +177,10 @@ export type StopDeparture = {
    * Left out before the trip starts, or when the live feeds are down.
    */
   tracking?: 'live' | 'missing';
+  /** A tram: `route` is the line and there's only a forecast, no timetabled time. */
+  luas?: boolean;
+  /** "Inbound" or "Outbound", for trams. */
+  direction?: string;
 };
 
 /** How many of a route's timetabled trips at a stop had a bus on live tracking. */
@@ -179,6 +193,8 @@ export type StopBoard = {
   updated: string;
   /** Recent days at this stop, worst route first; missing until there's enough history. */
   reliability?: { days: number; since: string; routes: RouteReliability[] };
+  /** Luas's service message, when it isn't running normally. */
+  message?: string;
 };
 
 /** What a station has, from its Irish Rail page. null: the page doesn't say. */

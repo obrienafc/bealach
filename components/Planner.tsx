@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUpDown, LocateFixed, RefreshCw, Star } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
 import type { Itinerary, Journey, Plan, Station } from '@/lib/journeys';
@@ -245,6 +246,12 @@ export function Planner({
         </div>
       )}
 
+      {commutes.length > 0 && (
+        <Link className="station-more" href="/report">
+          How your commute did this week
+        </Link>
+      )}
+
       <ServiceNotices
         stations={[from, to].filter((s): s is string => Boolean(s))}
         names={NAMES}
@@ -438,6 +445,11 @@ function ItineraryRow({
                   {l.from} to {l.to}, arrives {l.arrive}
                   {l.stops ? ` · ${l.stops} stop${l.stops === 1 ? '' : 's'}` : ''}
                 </span>
+                {l.odds && (
+                  <span className={l.odds.made / l.odds.days < 0.8 ? 'odds late' : 'odds'}>
+                    You’d have made this change {l.odds.made === l.odds.days ? `on all ${l.odds.days}` : `on ${l.odds.made} of the last ${l.odds.days}`} recorded days
+                  </span>
+                )}
               </span>
             </>
           );

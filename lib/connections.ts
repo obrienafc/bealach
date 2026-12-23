@@ -1,6 +1,7 @@
 import 'server-only';
 import type { Itinerary, ItineraryLeg } from './journeys';
 import { after, clock, irishNow, mins, RAIL, runsOn, shiftDate, STATIONS, text, trainMovements } from './plan';
+import { recorder } from './recorder';
 
 // Journeys with a change: Connolly to Tullamore is a train or Luas to Heuston
 // and an intercity from there. This searches the timetable with the
@@ -187,6 +188,27 @@ const ROW_DATE = (yyyymmdd: string) => {
   return `${+yyyymmdd.slice(6, 8)} ${m} ${yyyymmdd.slice(0, 4)}`;
 };
 
+type ChangeDay = { date: string; arr: number; actArr: number; dep: number; actDep: number };
+/** Fewer recorded days than this say too little to show. */
+const MIN_CHANGE_DAYS = 3;
+/** Least time to get from one train to another at the same station, as for `risk`. */
+const TIGHT_MINS = 2;
+
+/**
+ * On how many recorded days you'd have made a change: the first train got in
+ * with `need` minutes to spare before the second left. Days when either ran to
+ * a different timetable (weekends, say) are left out. `gap` is today's
+ * scheduled minutes between the two.
+ */
+async function changeOdds(a: string, at: string, b: string, bt: string, need: number, gap: number) {
+  const q = new URLSearchParams({ a, at, b, bt });
+  // Nice to have: don't hold up the journeys for it.
+  const got = await recorder<{ days: ChangeDay[] }>(`/change?${q}`, 3600, 2_000).catch(() => null);
+  const days = (got?.days ?? []).filter((d) => Math.abs((d.dep - d.arr) / 60 - gap) <= 3);
+  if (days.length < MIN_CHANGE_DAYS) return undefined;
+  return { made: days.filter((d) => d.actDep - d.actArr >= need * 60).length, days: days.length };
+}
+
 /** Up to three journeys with at least one change, earliest arrival first, with live times where known. */
 export async function connections(from: string, to: string): Promise<Itinerary[]> {
   const { date, minutes: now } = irishNow();
@@ -232,7 +254,36 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
     ),
   );
 
+  // Each change's record, keyed by the two trains.
+  const odds = new Map<string, { made: number; days: number }>();
+  await Promise.all(
+    found.flatMap((steps) => {
+      const jobs: Promise<void>[] = [];
+      let prev: Extract<Step, { kind: 'train' }> | null = null;
+      let walk = 0;
+      for (const s of steps) {
+        if (s.kind === 'link') {
+          walk += s.mins;
+          continue;
+        }
+        if (prev) {
+          const [x, y] = [t.trips[prev.trip], t.trips[s.trip]];
+          const [i, j] = [prev.j, s.i];
+          jobs.push(
+            changeOdds(x.code, x.stops[i], y.code, y.stops[j], walk || TIGHT_MINS, y.times[j] - x.times[i]).then((o) => {
+              if (o) odds.set(`${x.code}|${y.code}`, o);
+            }),
+          );
+        }
+        prev = s;
+        walk = 0;
+      }
+      return jobs;
+    }),
+  );
+
   return found.map((steps) => {
+    let before: string | null = null;
     const legs: ItineraryLeg[] = [];
     for (const s of steps) {
       if (s.kind === 'link') {
@@ -275,7 +326,9 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
         stops: s.j - s.i - 1,
         late,
         live: isLive,
+        odds: before ? odds.get(`${before}|${trip.code}`) : undefined,
       });
+      before = trip.code;
     }
 
     // Times the whole journey from its train legs; a link adds its minutes.
@@ -301,7 +354,7 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
           break;
         }
       }
-      if (prevArr !== null && next.departMins - (prevArr + gap) < 2) risk = true;
+      if (prevArr !== null && next.departMins - (prevArr + gap) < TIGHT_MINS) risk = true;
     }
 
     return {

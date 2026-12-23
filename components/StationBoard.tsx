@@ -1,6 +1,7 @@
 'use client';
 
-import { ExternalLink, RefreshCw, Star } from 'lucide-react';
+import { ExternalLink, Maximize, RefreshCw, Star } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
 import { stationFacilities } from '@/lib/facilities';
@@ -182,6 +183,11 @@ export function StationBoard({
                   <TrainRow key={t.code} t={t} mode={modeOf(t.code)} onShow={onShowTrain} />
                 ))}
               </ul>
+            )}
+            {board && (
+              <Link className="station-more stop-foot" href={`/board?station=${board.station.code}`}>
+                <Maximize size={12} strokeWidth={STROKE} aria-hidden /> Full-screen board
+              </Link>
             )}
           </div>
         </>

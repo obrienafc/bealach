@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { REFUND_AFTER } from '@/lib/insights';
 import type { TrainDetail, TrainStop } from '@/lib/journeys';
 
 const EVERY = 30_000;
@@ -53,6 +55,9 @@ export function TrainStops({ code }: { code: string }) {
 
   const next = detail.stops.findIndex((s) => !s.passed);
   const h = detail.history;
+  const [first, end] = [detail.stops[0], detail.stops[detail.stops.length - 1]];
+  const lateAtEnd = (end?.passed ? end.late : end?.estimateLate) ?? 0;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin' }).format(new Date());
   return (
     <section className="stops" aria-label={`Stops for ${code}`}>
       <ol className="stop-list" ref={list}>
@@ -60,6 +65,11 @@ export function TrainStops({ code }: { code: string }) {
           <StopRow key={`${s.code}-${i}`} stop={s} next={i === next} />
         ))}
       </ol>
+      {lateAtEnd >= REFUND_AFTER && (
+        <p className="card-note">
+          Over an hour late: <Link href={`/refunds?from=${first.code}&to=${end.code}&date=${today}&code=${code}`}>you may be owed part of the fare back</Link>.
+        </p>
+      )}
       <p className="card-note stops-history">
         {h && h.runs >= 3
           ? `Reached ${detail.to} within 5 min on ${h.onTime} of its last ${h.runs} recorded runs. Estimates use its usual delays.`
