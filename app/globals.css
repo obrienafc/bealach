@@ -1188,32 +1188,79 @@ button.leg-button:hover {
   padding-top: var(--s2);
 }
 
-/* Planned changes: a line each, opening to the operator's notice */
+/* Planned changes: tinted by kind, opening to the operator's notice. The
+   icon and its hidden label say the kind too, so colour isn't the only cue. */
 .alerts {
-  border-top: 1px solid var(--line);
+  --closed: #b3001b;
+  --changed: #9a4a00;
+  --holiday: #0a6b45;
+  --info: #0b5cad;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+:root[data-theme='dark'] .alerts {
+  --closed: #ff7b89;
+  --changed: #ffb454;
+  --holiday: #5fd3a2;
+  --info: #7cbcff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .alerts {
+    --closed: #ff7b89;
+    --changed: #ffb454;
+    --holiday: #5fd3a2;
+    --info: #7cbcff;
+  }
 }
 .alert {
-  border-bottom: 1px solid var(--line);
+  --tone: var(--info);
+  background: color-mix(in srgb, var(--tone) 15%, var(--bg));
+}
+.alert[data-kind='closed'] {
+  --tone: var(--closed);
+}
+.alert[data-kind='changed'] {
+  --tone: var(--changed);
+}
+.alert[data-kind='holiday'] {
+  --tone: var(--holiday);
 }
 .alert summary {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s3);
-  padding: 0.625rem 0;
+  padding: 0.625rem var(--s3);
   cursor: pointer;
   list-style: none;
   font-size: var(--t-callout);
-  line-height: 1.35;
+  font-weight: 500;
+  line-height: 1.3;
 }
 .alert summary::-webkit-details-marker {
   display: none;
 }
-.alert summary::after {
-  content: '+';
-  color: var(--text-2);
+.alert-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--bg);
 }
-.alert[open] summary::after {
-  content: '–';
+.alert-title {
+  flex: 1;
+  min-width: 0;
+}
+.alert-chevron {
+  flex: none;
+  color: var(--tone);
+  transition: transform var(--fast) var(--ease);
+}
+.alert[open] .alert-chevron {
+  transform: rotate(180deg);
 }
 .alert-text {
   display: flex;
@@ -1221,8 +1268,13 @@ button.leg-button:hover {
   gap: var(--s2);
   max-height: 28vh;
   overflow-y: auto;
-  padding-bottom: var(--s3);
+  padding: 0 var(--s3) var(--s3) calc(1.75rem + 2 * var(--s3));
   font-size: var(--t-caption);
+}
+.alert-summary {
+  font-size: var(--t-callout);
+}
+.alert-by {
   color: var(--text-2);
 }
 

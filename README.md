@@ -93,6 +93,10 @@ signs on the platforms.
   no Christmas notice for trains, and the national timetable shows normal
   trains right through it, so `data/rail-holidays.json` (typed in from TFI's
   page) supplies the notice and corrects the timetable. Update it each year.
+- **Alert summaries** are optional. With an [OpenRouter](https://openrouter.ai)
+  key in `OPENROUTER_API_KEY`, `lib/summary.ts` has a free model shorten long
+  notices. A summary with a number that isn't in the notice is thrown away,
+  and the full notice is always shown below it.
 - **Ghost buses**: the recorder also reads NTA's vehicle positions every
   three minutes and saves which timetabled bus trips had a bus reporting
   (`bus_trips`, with each sample's time in `bus_samples`). A stop's board

@@ -137,7 +137,11 @@ export type Notice =
 export type ServiceAlert = {
   id: string;
   mode: 'rail' | 'luas' | 'bus';
+  /** Sets its colour and icon. */
+  kind: 'closed' | 'changed' | 'holiday' | 'info';
   title: string;
+  /** A short AI summary of a long notice. */
+  summary?: string;
   /** One paragraph per line. */
   text: string;
   /** Codes of the stations it names. */

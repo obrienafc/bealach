@@ -3,6 +3,7 @@ import holidays from '@/data/rail-holidays.json';
 import { routeInfo, routeKey } from './buses';
 import type { ServiceAlert } from './journeys';
 import { ntaFeed } from './nta';
+import { summaries } from './summary';
 import { irishNow, shiftDate, STATIONS } from './plan';
 
 // Planned changes: diversions, closed stops, temporary timetables, holiday
@@ -47,6 +48,19 @@ function lines(text: string) {
     .trim();
 }
 
+const HOLIDAYS = /christmas|new year|easter|bank holiday|st\.? patrick.s day/i;
+const CLOSED = /clos(?:ure|ed)|unable to serve|not (?:be |being )?(?:in (?:use|operation)|serv(?:ed|ing))/i;
+const CHANGED = /diver(?:t|sion)|timetable|revised|delay|chang|disrupt/i;
+/** The feed marks every alert's effect "unknown", so go by the title, then the text. */
+function kindOf(title: string, text: string): ServiceAlert['kind'] {
+  for (const s of [title, text]) {
+    if (HOLIDAYS.test(s)) return 'holiday';
+    if (CLOSED.test(s)) return 'closed';
+    if (CHANGED.test(s)) return 'changed';
+  }
+  return 'info';
+}
+
 /** Station names as an alert would write them: "Dublin Connolly" is often just "Connolly". */
 const NAMES = STATIONS.map(([code, name]) => {
   const short = name.replace(/^Dublin /, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,6 +79,7 @@ function christmas(): ServiceAlert[] {
     {
       id: 'rail-holidays',
       mode: 'rail',
+      kind: 'holiday',
       title: holidays.title,
       text: [...text, holidays.after].join('\n'),
       source: { label: 'Transport for Ireland', url: holidays.source },
@@ -97,11 +112,13 @@ export async function alerts(): Promise<{ alerts: ServiceAlert[] }> {
     found.push({
       id,
       mode,
+      kind: kindOf(title, raw),
       title,
       text: lines(raw),
       ...(mode === 'rail' && { stations: stationsIn(`${title} ${raw}`) }),
       ...(mode === 'bus' && { routes, stops: about.flatMap((e) => (e.stop_id ? [e.stop_id] : [])) }),
     });
   }
-  return { alerts: [...christmas(), ...found] };
+  const short = await summaries(found);
+  return { alerts: [...christmas(), ...found.map((a, i) => (short[i] ? { ...a, summary: short[i] } : a))] };
 }
