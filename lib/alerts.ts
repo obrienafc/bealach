@@ -87,7 +87,8 @@ function christmas(): ServiceAlert[] {
   ];
 }
 
-export async function alerts(): Promise<{ alerts: ServiceAlert[] }> {
+/** `partial` when NTA's feed didn't answer, leaving only the holiday notice. */
+export async function alerts(): Promise<{ alerts: ServiceAlert[]; partial?: true }> {
   const feed = process.env.NTA_API_KEY ? await ntaFeed<Feed>('Alerts').catch(() => null) : null;
   const now = Date.now() / 1000;
   const found: ServiceAlert[] = [];
@@ -120,5 +121,5 @@ export async function alerts(): Promise<{ alerts: ServiceAlert[] }> {
     });
   }
   const short = await summaries(found);
-  return { alerts: [...christmas(), ...found.map((a, i) => (short[i] ? { ...a, summary: short[i] } : a))] };
+  return { alerts: [...christmas(), ...found.map((a, i) => (short[i] ? { ...a, summary: short[i] } : a))], ...(!feed && { partial: true as const }) };
 }
