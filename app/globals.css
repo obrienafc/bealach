@@ -1188,34 +1188,65 @@ button.leg-button:hover {
   padding-top: var(--s2);
 }
 
+/* Planned changes: a line each, opening to the operator's notice */
+.alerts {
+  border-top: 1px solid var(--line);
+}
+.alert {
+  border-bottom: 1px solid var(--line);
+}
+.alert summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 0.625rem 0;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--t-callout);
+  line-height: 1.35;
+}
+.alert summary::-webkit-details-marker {
+  display: none;
+}
+.alert summary::after {
+  content: '+';
+  color: var(--text-2);
+}
+.alert[open] summary::after {
+  content: '–';
+}
+.alert-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  max-height: 28vh;
+  overflow-y: auto;
+  padding-bottom: var(--s3);
+  font-size: var(--t-caption);
+  color: var(--text-2);
+}
+
 /* A train's stops: scheduled, then actual or estimated */
 .card-train {
   /* Clear of the theme and GitHub buttons at the top of the map. */
   max-height: calc(100% - var(--s4) - 4.5rem);
-  overflow: hidden;
+  overflow-y: auto;
 }
-/* The stop list gives up height first when the card is short of room. */
 .card-train > * {
   flex-shrink: 0;
-}
-.card-train > .stops {
-  flex-shrink: 1;
 }
 .stops {
   display: flex;
   flex-direction: column;
   gap: var(--s3);
-  min-height: 0;
-  flex: 1;
+}
+.stops > .link {
+  align-self: flex-start;
 }
 .stop-list {
-  flex: 0 1 auto;
-  min-height: 4rem;
   list-style: none;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
-  max-height: 22rem;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
@@ -1718,28 +1749,60 @@ a.button {
     width: 2.125rem;
     height: 2.125rem;
   }
-  .card {
+  /* The sheet scrolls as one, under a heading that stays put. */
+  .card,
+  .card-train {
     --card-pad: var(--s4);
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
-    padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
+    max-height: 68%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
     border-width: 1px 0 0;
   }
+  .card > * {
+    flex: none;
+  }
+  .card-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    order: -1;
+    margin: 0 calc(-1 * var(--s4));
+    padding: var(--s4) var(--s4) var(--s3);
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .card-photo {
+    order: 1;
+    margin-top: 0;
+  }
   .card-photo img {
-    aspect-ratio: 16 / 4;
+    aspect-ratio: 16 / 6;
   }
-  .card-train {
-    max-height: 76%;
+  .stop {
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
   }
-  .card-train .stop-list {
-    min-height: 9rem;
+  .stop::after {
+    top: calc(0.625rem + 0.45em);
+  }
+  /* An open notice needs the room these take. */
+  .panel:has(.alert[open]) > :is(.more, .credits) {
+    display: none;
+  }
+  /* With a vehicle open, the filters would only peek out above it. */
+  .app:has(.card) .panel > :is(.hero, .search, .chips, .panel-foot) {
+    display: none;
+  }
+  .hero {
+    min-height: 0;
   }
   .app:has(.card) .maplibregl-ctrl-bottom-right {
     display: none;
-  }  .stop-list {
-    max-height: 32vh;
   }
 }
 

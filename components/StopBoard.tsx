@@ -8,6 +8,7 @@ import { facilities } from '@/lib/facilities';
 import { MODE_BY_ID } from '@/lib/vehicles';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
+import { Alerts } from './Alerts';
 import { OnBoard } from './OnBoard';
 
 const REFRESH_EVERY = 30_000;
@@ -136,6 +137,16 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
               {isSaved ? 'Saved' : 'Save'}
             </button>
           </div>
+          <Alerts
+            match={(a) =>
+              stop.luas
+                ? a.mode === 'luas'
+                : Boolean(
+                    a.stops?.includes(stop.id) ||
+                      board?.departures.some((d) => a.routes?.includes(`${d.operator}|${d.route}`)),
+                  )
+            }
+          />
           {board?.message && <p className="stop-message">{board.message}</p>}
           <div className="list">
             {error && !board ? (

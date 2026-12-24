@@ -23,6 +23,8 @@ Luas stops.
   Tullamore), Bealach finds the fastest way with changes, including the Luas
   Red Line between Connolly and Heuston, and shows each leg with live times
   and a warning when a delay makes a connection tight.
+- **Service changes:** diversions, closed stops, temporary timetables and
+  holiday hours, on the journeys, stations and stops they affect.
 - **Odds of making a change.** Each change says on how many recorded days
   you'd have caught the second train.
 - **Bus and Luas stops** by name or stop number, with live times.
@@ -87,6 +89,10 @@ signs on the platforms.
   on irishrail.ie to yes/no facts and finds a Wikimedia Commons photo via
   Wikidata. Irish Rail's own text and photos aren't copied: its terms of use
   forbid reproducing them, so the app links to the station page instead.
+- **`/api/alerts`** lists planned changes from NTA's Alerts feed. The feed has
+  no Christmas notice for trains, and the national timetable shows normal
+  trains right through it, so `data/rail-holidays.json` (typed in from TFI's
+  page) supplies the notice and corrects the timetable. Update it each year.
 - **Ghost buses**: the recorder also reads NTA's vehicle positions every
   three minutes and saves which timetabled bus trips had a bus reporting
   (`bus_trips`, with each sample's time in `bus_samples`). A stop's board
