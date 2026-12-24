@@ -182,10 +182,24 @@ export type Notice =
     }
   | { kind: 'line'; mode: import('./vehicles').Mode; title: string; text: string };
 
+/** One Luas line's part of a notice, for one day. */
+export type LuasBrief = {
+  title: string;
+  intro?: string;
+  /** "From Tallaght", "05:30 – 20:00". */
+  rows: [label: string, times: string][];
+  /** The day after, in a line. */
+  next?: string;
+};
+
 /** A planned change: a diversion, closed stop, temporary timetable or holiday hours. */
 export type ServiceAlert = {
   id: string;
   mode: 'rail' | 'luas' | 'bus';
+  /** The Luas line it's about, when it's only one. */
+  line?: 'Red' | 'Green';
+  /** Each Luas line's hours, when the notice could be read. */
+  briefs?: Record<'Red' | 'Green', LuasBrief>;
   /** Sets its colour and icon. */
   kind: 'closed' | 'changed' | 'holiday' | 'info';
   title: string;
