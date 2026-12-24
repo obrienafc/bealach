@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Itinerary, ItineraryLeg } from './journeys';
-import { after, clock, irishNow, mins, RAIL, runsOn, shiftDate, STATIONS, text, trainMovements } from './plan';
+import { after, clock, irishNow, leftAt, mins, RAIL, runsOn, shiftDate, STATIONS, text, trainMovements } from './plan';
 import { recorder } from './recorder';
 
 // Journeys with a change: Connolly to Tullamore is a train or Luas to Heuston
@@ -295,6 +295,7 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
       let arr = trip.times[s.j];
       let late: number | undefined;
       let isLive = false;
+      let left: string | undefined;
       const moves = live.get(`${trip.code}|${trip.date}`);
       if (moves?.length) {
         const ordered = [...moves].sort((a, b) => Number(a.LocationOrder) - Number(b.LocationOrder));
@@ -309,6 +310,8 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
           if (schDep != null) late = dep - after(schDep, dep);
           isLive = true;
         }
+        const went = board ? leftAt(ordered, ordered.indexOf(board)) : null;
+        if (went !== null) left = clock(went);
       }
       const last = trip.stops[trip.stops.length - 1];
       legs.push({
@@ -326,6 +329,7 @@ export async function connections(from: string, to: string): Promise<Itinerary[]
         stops: s.j - s.i - 1,
         late,
         live: isLive,
+        left,
         odds: before ? odds.get(`${before}|${trip.code}`) : undefined,
       });
       before = trip.code;

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { ArriveBy as Answer, ArriveOption } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
 import { MODE_ICONS, STROKE } from './icons';
+import { RowNote } from './RowNote';
 import { useJson } from './useJson';
 
 const TIME_KEY = 'bealach:arrive-by';
@@ -137,7 +138,12 @@ function Option({ o, by, mode, pick }: { o: ArriveOption; by: string; mode?: Mod
             Due {o.due}
             {o.late !== null && o.basis !== 'live' && `, ${o.basis === 'similar' ? 'likely' : 'usually'} ${lateness(o.late)}`}
           </span>
-          <span className={o.reliable ? 'odds' : 'odds late'}>{record}</span>
+          {o.left ? (
+            <RowNote>May be gone: Irish Rail shows it leaving at {o.left}</RowNote>
+          ) : (
+            <span className={o.reliable ? 'odds' : 'odds late'}>{record}</span>
+          )}
+          {o.note && <RowNote>{o.note}</RowNote>}
         </span>
         <span className="arrive">
           <span>

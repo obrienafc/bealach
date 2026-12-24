@@ -1,6 +1,8 @@
 import 'server-only';
 import { XMLParser } from 'fast-xml-parser';
+import { diversion } from './diversions';
 import type { TrainDetail, TrainStop } from './journeys';
+import { irishNow, shiftDate } from './plan';
 
 // One train's calling pattern: every stop in order, what has happened so far,
 // and an estimate for the rest. The estimate starts from how late the train is
@@ -91,7 +93,11 @@ export async function trainDetail(code: string): Promise<TrainDetail> {
   const history = typical(code);
   // A train that left before midnight is still listed under yesterday.
   let rows = await movements(code, railDate());
-  if (!rows.length) rows = await movements(code, railDate(-1));
+  let date = irishNow().date;
+  if (!rows.length) {
+    rows = await movements(code, railDate(-1));
+    date = shiftDate(date, -1);
+  }
   if (!rows.length) throw new TrainError(`Irish Rail has no movements for ${code} today.`, 404);
   const hist = await history;
 
@@ -176,6 +182,7 @@ export async function trainDetail(code: string): Promise<TrainDetail> {
     to: raw[raw.length - 1]?.name ?? '',
     stops,
     history: hist ? { runs: hist.runs, onTime: hist.onTime, short: hist.short, since: hist.since } : null,
+    note: diversion(code, date),
     updated: new Date().toISOString(),
   };
 }

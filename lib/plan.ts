@@ -4,6 +4,7 @@ import holidays from '@/data/rail-holidays.json';
 import railJson from '@/data/rail.json';
 import stationsJson from '@/data/stations.json';
 import { connections } from './connections';
+import { diversion, missed } from './diversions';
 import type { Journey, Plan, Station, StationTrain } from './journeys';
 
 // "Which train gets me from A to B?" Irish Rail's departure board for A lists
@@ -184,8 +185,12 @@ export async function stationTrains(station: string): Promise<StationTrain[]> {
       const status = text(row.Lastlocation);
       // A train that ends here has no departure time ("00:00"), so use its arrival.
       const terminates = text(row.Locationtype) === 'D';
+      const code = text(row.Traincode);
+      const date = boardDate(text(row.Traindate));
       return {
-        code: text(row.Traincode),
+        code,
+        gone: (!terminates && past(code, date, station, status)) || undefined,
+        note: date ? diversion(code, date) : undefined,
         origin: text(row.Origin),
         destination: text(row.Destination),
         scheduled: text(terminates ? row.Scharrival : row.Schdepart).slice(0, 5),
@@ -205,6 +210,30 @@ export function trainMovements(code: string, date: string) {
   return cached(movements, `${code}|${date}`, MOVEMENTS_FRESH, async () => {
     const xml = await get(`/getTrainMovementsXML?TrainId=${encodeURIComponent(code)}&TrainDate=${encodeURIComponent(date)}`);
     return (xml?.ArrayOfObjTrainMovements?.objTrainMovements ?? []) as Movement[];
+  });
+}
+
+/**
+ * When a train really left the stop at `i`, in minutes, or null if it hasn't.
+ * Irish Rail's board can go on listing a train that left early.
+ */
+export function leftAt(ordered: Movement[], i: number): number | null {
+  const at = mins(text(ordered[i]?.Departure));
+  // A later stop too, so one stray time at this station isn't taken as leaving.
+  const seenAfter = ordered.slice(i + 1).some((m) => mins(text(m.Arrival)) !== null || mins(text(m.Departure)) !== null);
+  return at !== null && seenAfter ? at : null;
+}
+
+const CODE_OF = new Map(STATIONS.map((s) => [s[1], s[0]]));
+/** From "Departed Leixlip (Confey)" and the timetable: is the train past `station`? */
+function past(code: string, date: string | null, station: string, status: string) {
+  const [, verb, name] = /^(Arrived|Departed) (.+)$/.exec(status) ?? [];
+  const at = name && CODE_OF.get(name);
+  if (!at || !date) return false;
+  return (RAIL.trains[code] ?? []).some(([service, p, start]) => {
+    const { stops } = RAIL.patterns[p];
+    const [here, seen] = [stops.indexOf(station), stops.indexOf(at)];
+    return here >= 0 && (seen > here || (seen === here && verb === 'Departed')) && runsOn(service, date, start);
   });
 }
 
@@ -269,6 +298,7 @@ function timetableNext(from: string, to: string, limit: number, skip: Set<string
           duration: arr - dep,
           stopsBetween: j - i - 1,
           source: 'timetable',
+          note: diversion(code, d.date),
           day: dep >= 1440 ? 'tomorrow' : 'today',
         });
       }
@@ -340,6 +370,7 @@ export async function plan(from: string, to: string): Promise<Plan> {
       late: Number.isFinite(late) ? late : undefined,
       notStarted: notStarted || undefined,
       lastLocation: text(row.Lastlocation) || undefined,
+      note: diversion(code, boardDate(text(row.Traindate)) ?? ''),
     };
 
     const moves = liveByCode.get(code);
@@ -352,9 +383,11 @@ export async function plan(from: string, to: string): Promise<Plan> {
       const m = ordered[j];
       const expected = mins(text(m.ExpectedArrival)) ?? mins(text(m.ScheduledArrival));
       if (expected === null) continue;
-      const arr = after(expected, dep);
+      const went = leftAt(ordered, i);
+      const left = went === null ? null : after(went, dep);
+      const arr = after(expected, left ?? dep);
       const stopsBetween = ordered.slice(i + 1, j).filter((x) => text(x.LocationType) === 'S').length;
-      journeys.push({ ...base, arrive: clock(arr), arriveIn: arr - now, duration: arr - dep, stopsBetween, source: 'live' });
+      journeys.push({ ...base, arrive: clock(arr), arriveIn: arr - now, duration: arr - (left ?? dep), stopsBetween, source: 'live', left: left === null ? undefined : clock(left) });
     } else if (c.leg) {
       // Timetable gap between the two stations, from the live departure.
       const gap = c.leg.pattern.at[c.leg.j] - c.leg.pattern.at[c.leg.i];
@@ -371,12 +404,13 @@ export async function plan(from: string, to: string): Promise<Plan> {
   }
 
   journeys.sort((a, b) => a.arriveIn - b.arriveIn || a.departIn - b.departIn);
-  const later = journeys.length < 2 ? timetableNext(from, to, 3 - journeys.length, new Set(journeys.map((j) => j.code))) : [];
+  const catchable = journeys.filter((j) => !j.left);
+  const later = catchable.length < 2 ? timetableNext(from, to, 3 - catchable.length, new Set(journeys.map((j) => j.code))) : [];
 
   // Changes: shown when there's no direct train soon, or one gets there first.
-  const firstDirect = Math.min(...journeys.map((j) => j.arriveIn), ...later.map((j) => j.arriveIn));
+  const firstDirect = Math.min(...catchable.map((j) => j.arriveIn), ...later.map((j) => j.arriveIn));
   const changes = (await connections(from, to).catch((err) => (console.error(err), []))).filter(
-    (c) => !journeys.length || c.arriveIn < firstDirect - 5,
+    (c) => !catchable.length || c.arriveIn < firstDirect - 5,
   );
-  return { from, to, updated, journeys, later, connections: changes };
+  return { from, to, updated, journeys, later, connections: changes, missed: missed(from, to, WINDOW_MINS) };
 }

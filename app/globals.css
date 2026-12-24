@@ -1407,6 +1407,21 @@ button.leg-button:hover {
   right: calc(22rem + 2 * var(--s4) - 10px);
 }
 
+/* A warning on a train: diverted, or already gone. */
+.row-main > .row-note,
+.leg-body > .row-note,
+.row-note {
+  overflow: visible;
+  white-space: normal;
+  color: var(--late);
+  font-size: var(--t-caption);
+}
+.journey[data-gone='true'] .when strong,
+.journey[data-gone='true'] .arrive {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
 /* ---------- Arrive by ---------- */
 
 .arrive-by {

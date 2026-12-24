@@ -1,0 +1,6 @@
+{
+  "source": "Iarnród Éireann notice, Maynooth to Dublin temporary timetable changes from Monday 30th November 2026",
+  "checked": "2026-12-24",
+  "misses": "DCDRA",
+  "trains": ["P742", "D904", "D905", "P654", "D907", "D922", "D923", "D924", "P762", "D930", "D927", "P763", "D928", "D931"]
+}

@@ -56,6 +56,7 @@ export function TrainStops({ code }: { code: string }) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin' }).format(new Date());
   return (
     <section className="stops" aria-label={`Stops for ${code}`}>
+      {detail.note && <p className="card-note row-note">{detail.note}.</p>}
       {from > 0 && (
         <button className="link" onClick={() => setAll(true)}>
           Show {from} earlier stops

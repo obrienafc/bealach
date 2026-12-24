@@ -128,8 +128,8 @@ function toLines(b: StationBoard | StopBoard, now: number): { name: string; sub:
           key: t.code,
           time: t.expected || t.scheduled,
           to: t.destination,
-          note: t.late >= 1 ? `${t.late} min late` : 'On time',
-          bad: t.late >= 5,
+          note: t.gone ? 'May be gone' : t.late >= 1 ? `${t.late} min late` : t.note ? 'Diverted' : 'On time',
+          bad: Boolean(t.gone || t.note || t.late >= 5),
         })),
     };
   }

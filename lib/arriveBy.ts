@@ -1,4 +1,5 @@
 import 'server-only';
+import { diversion } from './diversions';
 import type { ArriveBy, ArriveOption } from './journeys';
 import { clock, irishNow, plan, PlanError, RAIL, runsOn, shiftDate, STATIONS } from './plan';
 import { recorder } from './recorder';
@@ -92,7 +93,7 @@ export async function arriveBy(from: string, to: string, date: string, by: numbe
     if (onNow) {
       late = Math.round(onNow.arriveIn + now.minutes - t.arr);
       // Two minutes to spare, or it's a gamble.
-      chance = t.arr + late <= by - 2 ? 0.95 : t.arr + late <= by ? 0.5 : 0;
+      chance = onNow.left ? 0 : t.arr + late <= by - 2 ? 0.95 : t.arr + late <= by ? 0.5 : 0;
     }
     options.push({
       code: t.code,
@@ -109,13 +110,15 @@ export async function arriveBy(from: string, to: string, date: string, by: numbe
       inTime: inTime(shown),
       chance,
       reliable: chance >= RELIABLE,
+      left: onNow?.left,
+      note: diversion(t.code, date),
       order: t.dep,
     });
   }
   options.sort((a, b) => a.order - b.order);
 
   let best = options.findLastIndex((o) => o.reliable);
-  if (best < 0 && options.length) best = options.reduce((b, o, k) => (o.chance > options[b].chance ? k : b), 0);
+  if (best < 0) best = options.reduce((b, o, k) => (!o.left && (b < 0 || o.chance > options[b].chance) ? k : b), -1);
   return {
     from,
     to,

@@ -13,5 +13,5 @@ export const GET = () =>
     const { partial, waiting } = body as { partial?: true; waiting?: true };
     if (partial) return 'public, max-age=0, s-maxage=20';
     if (waiting) return 'public, max-age=30, s-maxage=60';
-    return 'public, max-age=60, s-maxage=600, stale-while-revalidate=3600';
+    return 'public, max-age=60, s-maxage=600, stale-while-revalidate=600';
   });

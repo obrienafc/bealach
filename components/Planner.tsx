@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpDown, Clock, Flag, LocateFixed, RefreshCw, Star } from 'lucide-react';
+import { ArrowUpDown, Clock, Flag, Split, LocateFixed, RefreshCw, Star } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
@@ -10,6 +10,7 @@ import { Alerts } from './Alerts';
 import { ArriveBy } from './ArriveBy';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
+import { RowNote } from './RowNote';
 import { ServiceNotices } from './ServiceNotices';
 import { StationPicker } from './StationPicker';
 
@@ -369,6 +370,27 @@ function Results({
                   : `No trains to ${toName} in the next 90 minutes.`}
               </p>
             )}
+            {plan.missed.length > 0 && (
+              <>
+                <p className="list-label">Not going to {toName} today</p>
+                <ul aria-label="Diverted trains">
+                  {plan.missed.map((t) => (
+                    <li key={t.code} className="row journey" data-gone="true">
+                      <span className="when">
+                        <strong>{t.depart}</strong>
+                      </span>
+                      <span className="row-icon" aria-hidden>
+                        <Split size={16} strokeWidth={STROKE} />
+                      </span>
+                      <span className="row-main">
+                        <span className="row-title">Usually to {t.destination}</span>
+                        <RowNote>{t.note}</RowNote>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             {plan.later.length > 0 && (
               <>
                 <p className="list-label">{journeys.length ? 'After that, from the timetable' : 'Next, from the timetable'}</p>
@@ -462,6 +484,7 @@ function ItineraryRow({
                   {l.from} to {l.to}, arrives {l.arrive}
                   {l.stops ? ` · ${l.stops} stop${l.stops === 1 ? '' : 's'}` : ''}
                 </span>
+                {l.left && <RowNote>May be gone: Irish Rail shows it leaving at {l.left}</RowNote>}
                 {l.odds && (
                   <span className={l.odds.made / l.odds.days < 0.8 ? 'odds late' : 'odds'}>
                     You’d have made this change {l.odds.made === l.odds.days ? `on all ${l.odds.days}` : `on ${l.odds.made} of the last ${l.odds.days}`} recorded days
@@ -500,7 +523,7 @@ function JourneyRow({
 }) {
   const m = MODE_BY_ID[guessMode(j, mode)];
   const Icon = MODE_ICONS[m.mode];
-  const delay = j.source === 'timetable' ? null : delayText(j.late);
+  const delay = j.source === 'timetable' || j.left ? null : delayText(j.late);
   const onMap = Boolean(mode);
   const estimated = j.source !== 'live';
   const content = (
@@ -508,7 +531,7 @@ function JourneyRow({
       <span className="when">
         <strong>{j.depart}</strong>
         {/* A countdown reads better than "Tomorrow" for a train just after midnight. */}
-        <span className="muted">{j.day === 'tomorrow' && j.departIn > 6 * 60 ? 'Tomorrow' : inMinutes(j.departIn)}</span>
+        <span className="muted">{j.day === 'tomorrow' && j.departIn > 6 * 60 ? 'Tomorrow' : j.left ? 'Left early?' : inMinutes(j.departIn)}</span>
       </span>
       <span className="row-icon" aria-hidden>
         <Icon size={16} strokeWidth={STROKE} />
@@ -520,6 +543,8 @@ function JourneyRow({
         <span className="muted">
           {j.stopsBetween === 0 ? 'Non-stop' : `${j.stopsBetween} stop${j.stopsBetween === 1 ? '' : 's'}`} · {j.duration} min
         </span>
+        {j.left && <RowNote>May be gone: Irish Rail shows it leaving at {j.left}</RowNote>}
+        {j.note && <RowNote>{j.note}</RowNote>}
       </span>
       <span className="arrive">
         <span>
@@ -535,15 +560,15 @@ function JourneyRow({
     <li>
       {onMap ? (
         <button
-          className="row journey"
+          className="row journey" data-gone={Boolean(j.left)}
           onClick={() => onShow(j.code)}
           style={{ '--mode': m.color } as React.CSSProperties}
-          aria-label={`${j.depart} ${m.label} to ${j.destination}, arrives ${toName} ${j.arrive}. Show on map.`}
+          aria-label={`${j.depart} ${m.label} to ${j.destination}, arrives ${toName} ${j.arrive}.${j.left ? ` May be gone: Irish Rail shows it leaving at ${j.left}.` : ''}${j.note ? ` ${j.note}.` : ''} Show on map.`}
         >
           {content}
         </button>
       ) : (
-        <div className="row journey" style={{ '--mode': m.color } as React.CSSProperties}>
+        <div className="row journey" data-gone={Boolean(j.left)} style={{ '--mode': m.color } as React.CSSProperties}>
           {content}
         </div>
       )}
