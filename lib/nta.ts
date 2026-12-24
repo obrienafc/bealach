@@ -17,8 +17,7 @@ const BASE = 'https://api.nationaltransport.ie/gtfsr/v2/';
  */
 const MIN_INTERVAL: Record<NtaFeed, number> = {
   Vehicles: 45_000,
-  // Delays change slowly, and tram positions are recomputed from the clock on
-  // every request, so trip updates can be older.
+  // Delays change slowly, so trip updates can be older.
   TripUpdates: 90_000,
 };
 

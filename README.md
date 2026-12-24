@@ -5,11 +5,12 @@
 Bealach (Irish for "way" or "route", said *BAL-ukh*) shows every Irish Rail,
 DART and commuter train moving right now, with how late it's running, where it
 was last seen and its next stop. Add a free NTA key and over a thousand Dublin
-Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
+Bus, Bus Éireann and Go-Ahead buses appear too, with live times for bus and
+Luas stops.
 
 [![Bealach planning Dublin Connolly to Howth Junction: the next DARTs and a commuter train with live arrival times, beside a map of Ireland's trains and buses](docs/screenshot.png)](docs/screenshot.png)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fobrienafc%2Fbealach&project-name=bealach&env=NTA_API_KEY&envDescription=Optional%3A%20free%20key%20from%20developer.nationaltransport.ie%20for%20buses%20and%20Luas&envLink=https%3A%2F%2Fdeveloper.nationaltransport.ie)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fobrienafc%2Fbealach&project-name=bealach&env=NTA_API_KEY&envDescription=Optional%3A%20free%20key%20from%20developer.nationaltransport.ie%20for%20buses&envLink=https%3A%2F%2Fdeveloper.nationaltransport.ie)
 
 ## Features
 
@@ -22,6 +23,16 @@ Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
   Tullamore), Bealach finds the fastest way with changes, including the Luas
   Red Line between Connolly and Heuston, and shows each leg with live times
   and a warning when a delay makes a connection tight.
+- **Odds of making a change.** Each change says on how many recorded days
+  you'd have caught the second train.
+- **Bus and Luas stops** by name or stop number, with live times.
+- **League table** (`/league`): the bus routes whose buses don't show up on
+  live tracking, and the least punctual trains.
+- **Delay refunds** (`/refunds`): find a train you took, see how late Irish
+  Rail says it was, and what its charter offers.
+- **Commute report** (`/report`): the last week on your saved journeys and stops.
+- **Departure board** (`/board?station=CNLLY`, `/board?stop=1358`): one
+  station or stop, full screen, for a TV or tablet.
 - **Saved journeys.** Star a pair and Bealach opens on it, the right way
   round for the time of day: out in the morning, back in the evening.
 - **Nearest station** from your location, and a link per journey
@@ -46,7 +57,7 @@ Bus, Bus Éireann and Go-Ahead buses appear too, along with every Luas tram.
 | ----- | ------ | --- |
 | Trains (DART, Commuter, Intercity) | [Irish Rail realtime API](https://api.irishrail.ie/realtime/) | None |
 | Buses (Dublin Bus, Bus Éireann, Go-Ahead) | [NTA GTFS-Realtime](https://developer.nationaltransport.ie) vehicle positions | Free, set `NTA_API_KEY` |
-| Luas | NTA GTFS-Realtime trip updates, plus the timetable | Same key |
+| Luas stop times | [TII Luas forecasts](https://luasforecasts.rpa.ie/xml/get.ashx?action=stops&encrypt=false) | None |
 | Route names and destinations | NTA GTFS timetable, read at build time | None |
 | Map | [OpenFreeMap](https://openfreemap.org), © OpenMapTiles, © OpenStreetMap contributors | None |
 
@@ -54,11 +65,10 @@ Bus positions are GPS, refreshed about every 30 seconds; buses that haven't
 reported for 10 minutes are hidden. Irish Rail reports where each train last
 checked in, usually a station, rather than GPS.
 
-Luas trams don't publish their location at all. NTA's trip updates do give
-each tram's delay, so Bealach takes the timetable, shifts it by that delay,
-and places the tram between the two stops it should be between right now.
-Tram cards say their position is estimated. Trains therefore move in hops between stations, and Bealach glides
-them along so the motion is easy to follow.
+Trains therefore move in hops between stations, and Bealach glides them along
+so the motion is easy to follow. Luas trams don't publish their location at
+all, so they aren't on the map; their stops show the same forecasts as the
+signs on the platforms.
 
 ## How it works
 
@@ -84,6 +94,11 @@ them along so the motion is easy to follow.
   with no bus, and shows each route's share of buses that showed up over
   the last 7 days. The Worker needs the NTA key as a secret:
   `wrangler secret put NTA_API_KEY`.
+- **League table, refunds, commute report and change odds** all read the
+  recorder. `lib/league.ts` compares each whole day's bus trips with the
+  timetable (routes never seen that day are skipped); `lib/runs.ts` looks up
+  trains between two stations, and checks a refund's evidence against Irish
+  Rail's own movements for that train.
 - **Bus details** (fleet number, model, features) come from
   `data/fleet.json`, a snapshot of bustimes.org's vehicle records made by
   `node scripts/update-fleet.mjs`, run by hand now and then.
@@ -104,15 +119,15 @@ them along so the motion is easy to follow.
   so every visitor shares one upstream request. A slow or failed upstream
   serves the last copy instead of blocking.
 - **NTA's rate limit** is about 3 calls a minute per key, shared across
-  feeds, so `lib/nta.ts` calls buses every 45 seconds and Luas every 90 at
-  most per server, shares
+  feeds, so `lib/nta.ts` calls vehicles every 45 seconds and trip updates
+  every 90 at most per server, shares
   in-flight requests, honours `Retry-After`, and serves the last good copy if
   NTA says no.
 - **The timetable** is the national GTFS zip, about 150 MB. Before each build,
-  `scripts/update-routes.mjs` reads route names and destinations, and
-  `scripts/update-luas.mjs` streams `stop_times.txt` (450 MB unzipped) keeping
-  only Luas rows. Both use HTTP range requests, so nothing else is downloaded.
-  If either fails, the committed snapshot in `data/` is used.
+  `scripts/update-routes.mjs` reads route names and destinations using HTTP
+  range requests, so nothing else is downloaded. If it fails, the committed
+  snapshot in `data/` is used. `scripts/update-luas.mjs`, run by hand, saves
+  the Luas stop list.
 - **The map** is [MapLibre GL](https://maplibre.org). Its page code and web
   worker must be the exact same build, so both are served unbundled from
   `public/maplibre/<version>/` (copied on install by
@@ -125,7 +140,7 @@ npm install
 npm run dev
 ```
 
-Buses and Luas need an NTA key: register at
+Buses and the Stops tab need an NTA key: register at
 [developer.nationaltransport.ie](https://developer.nationaltransport.ie),
 subscribe to the GTFS-R API, and set it as `NTA_API_KEY` (in `.env.local`, or
 in your host's environment variables). No rebuild is needed; buses appear on

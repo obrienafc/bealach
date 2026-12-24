@@ -6,8 +6,9 @@
 // Every minute it reads Irish Rail's list of current trains (one request).
 // A train is recorded once it has finished: the feed marks it T (terminated),
 // or it has been missing from the feed for three runs in a row. Then its
-// movements are fetched once and its stops written to D1. That's about one
-// extra request per train per day, roughly a thousand a day.
+// movements are fetched and its stops written to D1. The feed often says a
+// train has finished before its arrival is filled in, so a run without one is
+// tried again later, until a few hours after it was due.
 
 export interface Env {
   DB: D1Database;
@@ -21,6 +22,8 @@ const HEADERS = { 'User-Agent': 'Bealach recorder (+https://github.com/obrienafc
 const PER_RUN = 20;
 const MISSES_BEFORE_RECORDING = 3;
 const MAX_ATTEMPTS = 5;
+/** Keep waiting for a missing arrival until this long after it was due, then record what there is. */
+const WAIT_FOR_ARRIVAL = 4 * 3600;
 /** Below this many trains the feed is probably broken, so absences aren't trusted. */
 const MIN_FEED = 5;
 
@@ -72,6 +75,14 @@ export function onServiceDay(t: number | null, start: number | null): number | n
   return t;
 }
 
+/** Epoch seconds of a service day's start (noon minus 12 hours, Irish time), from YYYY-MM-DD or YYYYMMDD. */
+export function dayStart(date: string): number {
+  const d = date.replace(/-/g, '');
+  const noon = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), 12);
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: '2-digit', hourCycle: 'h23' }).format(noon));
+  return noon / 1000 - (hour - 12) * 3600 - 12 * 3600;
+}
+
 // ---------------------------------------------------------------- recording
 
 type Stop = {
@@ -107,6 +118,13 @@ export function parseMovements(xml: string) {
   if (stops.length < 2) return null;
   const first = stops[0];
   const last = stops[stops.length - 1];
+  // Irish Rail types some final arrivals in by hand, to the minute. Where the
+  // train was tracked up to there (Heuston, Galway, Cork) they're real. Where
+  // it wasn't (Belfast, Waterford) they're mostly just the scheduled time, and
+  // counting those would make trains look punctual, so they're left out.
+  const before = stops[stops.length - 2];
+  const typed = rows[rows.length - 1].AutoArrival !== '1' && last.act_arr !== null && last.act_arr % 60 === 0;
+  if (typed && before.act_arr === null && before.act_dep === null) last.act_arr = null;
   const reached = [...stops].reverse().find((s) => s.act_arr !== null || s.act_dep !== null);
   const reachedDestination = last.act_arr !== null;
   return {
@@ -118,6 +136,9 @@ export function parseMovements(xml: string) {
     schedDepart: first.sched_dep,
     lastStation: reached?.station ?? null,
     reachedDestination,
+    /** Irish Rail has an arrival, measured or not: nothing more to wait for. */
+    settled: seconds(rows[rows.length - 1].Arrival) !== null,
+    schedArrive: last.sched_arr,
     arrivalDelay: reachedDestination && last.sched_arr !== null ? last.act_arr! - last.sched_arr : null,
   };
 }
@@ -125,11 +146,19 @@ export function parseMovements(xml: string) {
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const feedDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
-async function record(env: Env, date: string, code: string): Promise<'recorded' | 'empty'> {
+async function record(env: Env, date: string, code: string): Promise<'recorded' | 'empty' | 'early'> {
   const xml = await get(`/getTrainMovementsXML?TrainId=${encodeURIComponent(code)}&TrainDate=${encodeURIComponent(feedDate(date))}`);
   const run = parseMovements(xml);
   if (!run) return 'empty';
   const now = Math.floor(Date.now() / 1000);
+  if (!run.settled && run.schedArrive !== null) {
+    const due = dayStart(date) + run.schedArrive;
+    if (now < due + WAIT_FOR_ARRIVAL) {
+      const retry = Math.max(due + 5 * 60, now + 15 * 60);
+      await env.DB.prepare('UPDATE seen SET retry_at = ? WHERE date = ? AND code = ?').bind(retry, date, code).run();
+      return 'early';
+    }
+  }
   const statements = [
     env.DB.prepare(
       `INSERT OR REPLACE INTO trains (date, code, origin, destination, origin_name, destination_name, sched_depart,
@@ -178,7 +207,7 @@ export async function tick(env: Env) {
   }
   if (writes.length) await env.DB.batch(writes);
 
-  const pending = (await env.DB.prepare('SELECT date, code, terminated, misses, attempts FROM seen WHERE recorded = 0').all<Pending>())
+  const pending = (await env.DB.prepare('SELECT date, code, terminated, misses, attempts FROM seen WHERE recorded = 0 AND retry_at <= ?').bind(now).all<Pending>())
     .results;
   const trustAbsence = feed.length >= MIN_FEED;
   const due: Pending[] = [];
@@ -193,10 +222,12 @@ export async function tick(env: Env) {
 
   let recorded = 0;
   let failed = 0;
+  let early = 0;
   for (const p of due.slice(0, PER_RUN)) {
     try {
       const result = await record(env, p.date, p.code);
       if (result === 'recorded') recorded++;
+      else if (result === 'early') early++;
       else throw new Error('no movements');
     } catch (err) {
       failed++;
@@ -206,7 +237,7 @@ export async function tick(env: Env) {
       console.warn(`Couldn't record ${p.code} on ${p.date}: ${(err as Error).message}`);
     }
   }
-  return { feed: feed.length, pending: pending.length, due: due.length, recorded, failed };
+  return { feed: feed.length, pending: pending.length, due: due.length, recorded, early, failed };
 }
 
 // ---------------------------------------------------------------- typical delays
@@ -269,6 +300,110 @@ async function typicalResponse(env: Env, code: string) {
   return Response.json(await typical(env, code.toUpperCase()), {
     headers: { 'Cache-Control': 'public, max-age=900', 'Access-Control-Allow-Origin': '*' },
   });
+}
+
+// ---------------------------------------------------------------- history for the app
+
+const json = (body: unknown, maxAge: number) =>
+  Response.json(body, { headers: { 'Cache-Control': `public, max-age=${maxAge}`, 'Access-Control-Allow-Origin': '*' } });
+const bad = (error: string) => Response.json({ error }, { status: 400 });
+const CODE = /^[A-Z0-9]{1,8}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** /bus-day?date=YYYYMMDD: every trip seen that service day, as route -> [direction 0 starts, direction 1 starts]. */
+async function busDay(env: Env, url: URL) {
+  const date = url.searchParams.get('date') ?? '';
+  if (!/^\d{8}$/.test(date)) return bad('Give ?date=YYYYMMDD');
+  const from = dayStart(date);
+  const [trips, samples] = await Promise.all([
+    env.DB.prepare('SELECT route, dir, start FROM bus_trips WHERE date = ?').bind(date).all<{ route: string; dir: number; start: number }>(),
+    env.DB.prepare('SELECT at FROM bus_samples WHERE at BETWEEN ? AND ? ORDER BY at').bind(from, from + 32 * 3600).all<{ at: number }>(),
+  ]);
+  const routes: Record<string, [number[], number[]]> = {};
+  for (const t of trips.results) (routes[t.route] ??= [[], []])[t.dir ? 1 : 0].push(t.start);
+  return json({ date, routes, samples: samples.results.map((s) => s.at) }, 600);
+}
+
+/** /punctuality: each train's record over the last four weeks, and the totals by route. */
+async function punctuality(env: Env) {
+  const since = `-${TYPICAL_DAYS} days`;
+  const [trains, routes, first] = await Promise.all([
+    env.DB.prepare(
+      `SELECT code, origin_name AS origin, destination_name AS destination, sched_depart AS depart,
+              COUNT(arrival_delay) AS runs, SUM(arrival_delay <= 300) AS on_time,
+              ROUND(AVG(arrival_delay)) AS average, MAX(arrival_delay) AS worst
+         FROM trains WHERE date >= date('now', ?)
+        GROUP BY code, origin, destination, sched_depart HAVING COUNT(arrival_delay) >= 3
+        ORDER BY on_time * 1.0 / runs, average DESC LIMIT 50`,
+    ).bind(since).all(),
+    env.DB.prepare(
+      `SELECT origin_name AS origin, destination_name AS destination, substr(code, 1, 1) AS kind,
+              COUNT(arrival_delay) AS runs, SUM(arrival_delay <= 300) AS on_time,
+              ROUND(AVG(arrival_delay)) AS average, MAX(arrival_delay) AS worst
+         FROM trains WHERE date >= date('now', ?)
+        GROUP BY origin, destination, kind HAVING COUNT(arrival_delay) >= 10
+        ORDER BY on_time * 1.0 / runs, average DESC LIMIT 60`,
+    ).bind(since).all(),
+    env.DB.prepare(
+      `SELECT MIN(date) AS since, COUNT(arrival_delay) AS runs, SUM(arrival_delay <= 300) AS on_time
+         FROM trains WHERE date >= date('now', ?)`,
+    ).bind(since).first(),
+  ]);
+  return json({ ...first, trains: trains.results, routes: routes.results }, 3600);
+}
+
+/** /late: trains that reached their destination an hour or more late in the last two weeks. */
+async function veryLate(env: Env) {
+  const { results } = await env.DB.prepare(
+    `SELECT date, code, origin, destination, origin_name, destination_name, sched_depart, arrival_delay
+       FROM trains WHERE date >= date('now', '-14 days') AND arrival_delay >= 3600 ORDER BY date DESC, sched_depart DESC LIMIT 50`,
+  ).all();
+  return json({ trains: results }, 1800);
+}
+
+/**
+ * /runs?from=CNLLY&to=HWTHJ&start=YYYY-MM-DD&end=YYYY-MM-DD: recorded trains
+ * between two stations, with scheduled and actual times at both. Up to 14 days.
+ * Reads each station's rows through its index and pairs them here; a join in
+ * SQL would read every stop of every train.
+ */
+async function runs(env: Env, url: URL) {
+  const [from, to] = ['from', 'to'].map((k) => (url.searchParams.get(k) ?? '').toUpperCase());
+  const [start, end] = ['start', 'end'].map((k) => url.searchParams.get(k) ?? '');
+  if (!CODE.test(from) || !CODE.test(to) || !DAY.test(start) || !DAY.test(end)) return bad('Give ?from, ?to, ?start and ?end');
+  if ((Date.parse(end) - Date.parse(start)) / 86_400_000 > 13) return bad('Up to 14 days at a time');
+  type Row = { date: string; code: string; seq: number; sched_arr: number | null; sched_dep: number | null; act_arr: number | null; act_dep: number | null };
+  const at = (station: string) =>
+    env.DB.prepare('SELECT date, code, seq, sched_arr, sched_dep, act_arr, act_dep FROM stops WHERE station = ? AND date BETWEEN ? AND ?')
+      .bind(station, start, end)
+      .all<Row>();
+  const [a, b] = await Promise.all([at(from), at(to)]);
+  const there = new Map(b.results.map((r) => [`${r.date}|${r.code}`, r]));
+  const out = [];
+  for (const r of a.results) {
+    const x = there.get(`${r.date}|${r.code}`);
+    if (!x || x.seq <= r.seq || r.sched_dep === null || x.sched_arr === null) continue;
+    out.push({ date: r.date, code: r.code, dep: r.sched_dep, actDep: r.act_dep, arr: x.sched_arr, actArr: x.act_arr });
+  }
+  out.sort((p, q) => q.date.localeCompare(p.date) || p.dep - q.dep);
+  return json({ runs: out }, 900);
+}
+
+/**
+ * /change?a=P612&at=CNLLY&b=A814&bt=HSTON: on each recorded day both trains
+ * ran, when the first got in and the second left (seconds after midnight).
+ */
+async function change(env: Env, url: URL) {
+  const [a, at, b, bt] = ['a', 'at', 'b', 'bt'].map((k) => (url.searchParams.get(k) ?? '').toUpperCase());
+  if (![a, at, b, bt].every((x) => CODE.test(x))) return bad('Give ?a, ?at, ?b and ?bt');
+  const { results } = await env.DB.prepare(
+    `SELECT x.date, x.sched_arr AS arr, x.act_arr AS actArr, y.sched_dep AS dep, y.act_dep AS actDep
+       FROM stops x JOIN stops y ON y.code = ? AND y.date = x.date AND y.station = ?
+      WHERE x.code = ? AND x.date >= date('now', ?) AND x.station = ? AND x.act_arr IS NOT NULL AND y.act_dep IS NOT NULL`,
+  )
+    .bind(b, bt, a, `-${TYPICAL_DAYS} days`, at)
+    .all();
+  return json({ days: results }, 3600);
 }
 
 // ---------------------------------------------------------------- worker
@@ -385,6 +520,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/typical') return typicalResponse(env, url.searchParams.get('code') ?? '');
     if (url.pathname === '/bus-trips') return busTripsResponse(env, url);
+    if (url.pathname === '/bus-day') return busDay(env, url);
+    if (url.pathname === '/punctuality') return punctuality(env);
+    if (url.pathname === '/late') return veryLate(env);
+    if (url.pathname === '/runs') return runs(env, url);
+    if (url.pathname === '/change') return change(env, url);
     if (url.pathname !== '/') return new Response('Not found', { status: 404 });
     const [totals, today, latest] = await Promise.all([
       env.DB.prepare('SELECT COUNT(*) AS trains, MIN(date) AS since FROM trains').first(),

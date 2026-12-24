@@ -128,6 +128,10 @@ export type Movement = {
   ScheduledDeparture: string;
   ExpectedArrival: string;
   ExpectedDeparture: string;
+  /** Actual times, and '1' when they were measured automatically rather than typed in. */
+  Arrival?: string;
+  Departure?: string;
+  AutoArrival?: string;
 };
 
 type Cached<T> = { at: number; value: Promise<T> };

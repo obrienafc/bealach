@@ -1,116 +1,99 @@
 import 'server-only';
-import luasJson from '@/data/luas.json';
-import { ntaFeed } from './nta';
-import type { Vehicle } from './vehicles';
+import { XMLParser } from 'fast-xml-parser';
+import stopsJson from '@/data/luas-stops.json';
+import type { BusStop, StopBoard, StopDeparture } from './journeys';
 
-// Luas trams don't publish positions. NTA's GTFS-Realtime trip updates give
-// each tram's delay, and the timetable (data/luas.json, built by
-// scripts/update-luas.mjs) gives its stops and times, so a tram's position is
-// estimated: where the timetable says it is, shifted by its live delay, placed
-// on a straight line between stops (Luas stops are 300–900 m apart).
+// Luas stop times from TII's Luas forecast service: the same "due in X
+// minutes" as the signs on the platforms. No key needed. Trams don't publish
+// their positions, so they aren't on the map.
 
-type Pattern = { line: string; to: string; stops: string[]; arr: number[]; dep: number[] };
-type Timetable = {
-  stops: Record<string, [number, number, string]>;
-  patterns: Pattern[];
-  byTrip: Record<string, number>;
-  byStart: Record<string, number>;
-};
-const TIMETABLE = luasJson as unknown as Timetable;
+const BASE = 'https://luasforecasts.rpa.ie/xml/get.ashx';
+const STOPS = stopsJson as unknown as [code: string, name: string, line: 'Red' | 'Green', lat: number, lon: number][];
+const FRESH = 15_000;
 
-type TripUpdate = {
-  trip: {
-    trip_id: string;
-    route_id: string;
-    direction_id?: number;
-    start_time?: string;
-    start_date?: string;
-    schedule_relationship?: string;
-  };
-  stop_time_update?: { stop_sequence?: number; arrival?: { delay?: number }; departure?: { delay?: number } }[];
-};
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, '')
+    .toLowerCase();
 
-const seconds = (hms: string) => {
-  const [h, m, s] = hms.split(':').map(Number);
-  return h * 3600 + m * 60 + s;
-};
+const toStop = ([code, name, line, lat, lon]: (typeof STOPS)[number]): BusStop => ({
+  id: `luas:${code}`,
+  code: `Luas ${line} line`,
+  name,
+  lat,
+  lon,
+  routes: [],
+  luas: line,
+});
 
-const dublinOffset = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', timeZoneName: 'longOffset' });
-
-/** Epoch ms of a service day's "midnight": GTFS times count from noon minus 12 hours, local time. */
-export function serviceDayStart(yyyymmdd: string) {
-  const noon = Date.UTC(+yyyymmdd.slice(0, 4), +yyyymmdd.slice(4, 6) - 1, +yyyymmdd.slice(6, 8), 12);
-  const name = dublinOffset.formatToParts(noon).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
-  const [, sign, h, m] = /GMT(?:([+-])(\d{2}):(\d{2}))?/.exec(name) ?? [];
-  const offset = sign ? (sign === '-' ? -1 : 1) * (Number(h) * 60 + Number(m)) * 60_000 : 0;
-  return noon - offset - 12 * 3600_000;
+/** Luas stops by name; "luas", "red" and "green" narrow it rather than having to be in the name. */
+export function searchLuas(query: string, limit: number): BusStop[] {
+  const words = fold(query.trim()).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return STOPS.filter(([, name, line]) => {
+    const n = `${fold(name)} luas ${line.toLowerCase()} line`;
+    return words.every((w) => n.split(/[\s-]+/).some((part) => part.startsWith(w)));
+  })
+    .sort((a, b) => Number(fold(b[1]).startsWith(words[0])) - Number(fold(a[1]).startsWith(words[0])))
+    .slice(0, limit)
+    .map(toStop);
 }
 
-/** Where a tram on `pattern` is at `now`, given when it left its first stop. */
-export function locate(pattern: Pattern, departedAt: number, now: number) {
-  const t = (now - departedAt) / 1000;
-  const { stops, arr, dep } = pattern;
-  if (t < 0 || t >= arr[arr.length - 1]) return null;
-  for (let i = 0; i < stops.length - 1; i++) {
-    const here = TIMETABLE.stops[stops[i]];
-    const next = TIMETABLE.stops[stops[i + 1]];
-    if (!here || !next) return null;
-    if (t < dep[i]) return { lat: here[0], lon: here[1], status: `At ${here[2]}`, next: next[2] };
-    if (t < arr[i + 1]) {
-      const f = (t - dep[i]) / Math.max(1, arr[i + 1] - dep[i]);
-      return {
-        lat: here[0] + (next[0] - here[0]) * f,
-        lon: here[1] + (next[1] - here[1]) * f,
-        status: `Between ${here[2]} and ${next[2]}`,
-        next: next[2],
-      };
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  isArray: (name) => name === 'direction' || name === 'tram',
+});
+type Forecast = {
+  stopInfo?: {
+    message?: string;
+    direction?: { name: string; tram?: { dueMins: string; destination: string }[] }[];
+  };
+};
+
+const cache = new Map<string, { at: number; board: Promise<StopBoard> }>();
+
+/** The next trams from a stop, both directions, soonest first. Null for an unknown stop. */
+export async function luasBoard(id: string): Promise<StopBoard | null> {
+  const found = STOPS.find((s) => `luas:${s[0]}` === id);
+  if (!found) return null;
+  const hit = cache.get(id);
+  if (hit && Date.now() - hit.at < FRESH) return hit.board;
+  const board = load(toStop(found), found[0]);
+  cache.set(id, { at: Date.now(), board });
+  board.catch(() => cache.delete(id));
+  return board;
+}
+
+async function load(stop: BusStop, code: string): Promise<StopBoard> {
+  const res = await fetch(`${BASE}?action=forecast&stop=${code}&encrypt=false`, {
+    signal: AbortSignal.timeout(8_000),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Luas forecasts returned ${res.status}`);
+  const info = (parser.parse(await res.text()) as Forecast).stopInfo;
+  if (!info) throw new Error('Luas forecasts sent no stop');
+  const now = Date.now();
+  const departures: StopDeparture[] = [];
+  for (const d of info.direction ?? []) {
+    for (const t of d.tram ?? []) {
+      // "DUE", a number of minutes, or blank with "No trams forecast".
+      const mins = /^due$/i.test(t.dueMins) ? 0 : Number(t.dueMins || NaN);
+      if (!Number.isFinite(mins)) continue;
+      const at = now + mins * 60_000;
+      departures.push({ route: stop.luas!, to: t.destination, luas: true, direction: d.name, scheduled: at, expected: at });
     }
   }
-  return null;
-}
-
-export function toTram(update: TripUpdate, now: number): Vehicle | null {
-  const { trip } = update;
-  // Luas route IDs start with its agency, 10000 (space or underscore: NTA changed it in 2026).
-  if (!/^10000[\s_]/.test(trip.route_id) || trip.schedule_relationship === 'CANCELED') return null;
-  if (!trip.start_time || !trip.start_date) return null;
-
-  const line = /RED/i.test(trip.route_id) ? 'Red' : 'Green';
-  const start = seconds(trip.start_time);
-  const index = TIMETABLE.byTrip[trip.trip_id] ?? TIMETABLE.byStart[`${line}|${trip.direction_id ?? 0}|${start}`];
-  const pattern = index === undefined ? undefined : TIMETABLE.patterns[index];
-  if (!pattern) return null;
-
-  // The earliest update is the tram's next stop, the best guess for right now.
-  const first = [...(update.stop_time_update ?? [])].sort((a, b) => (a.stop_sequence ?? 0) - (b.stop_sequence ?? 0))[0];
-  const delay = first?.departure?.delay ?? first?.arrival?.delay ?? 0;
-  const departedAt = serviceDayStart(trip.start_date) + (start + delay) * 1000;
-  const at = locate(pattern, departedAt, now);
-  if (!at) return null;
-
+  departures.sort((a, b) => a.scheduled - b.scheduled);
+  const message = String(info.message ?? '').trim();
   return {
-    id: `luas:${trip.trip_id}`,
-    mode: 'luas',
-    lat: at.lat,
-    lon: at.lon,
-    label: line,
-    title: `${line} line`,
-    to: pattern.to,
-    status: at.status,
-    next: at.next,
-    delay: Math.round(delay / 60),
-    operator: 'Luas',
-    estimated: true,
+    stop,
+    departures,
+    live: true,
+    updated: new Date(now).toISOString(),
+    // Worth showing only when something's wrong.
+    message: message && !/operating normally/i.test(message) ? message : undefined,
   };
-}
-
-export async function fetchTrams(): Promise<Vehicle[]> {
-  if (!process.env.NTA_API_KEY) return [];
-  const { data } = await ntaFeed<{ entity?: { trip_update?: TripUpdate }[] }>('TripUpdates');
-  // Positions come from the clock, so they're current even when the delays
-  // are from a cached copy; the response is stamped now.
-  const now = Date.now();
-  return (data.entity ?? [])
-    .map((e) => (e.trip_update ? toTram(e.trip_update, now) : null))
-    .filter((v): v is Vehicle => v !== null);
 }

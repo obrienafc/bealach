@@ -1,11 +1,14 @@
 'use client';
 
-import { RefreshCw, Star } from 'lucide-react';
+import { Maximize, RefreshCw, Star } from 'lucide-react';
+import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { BusStop, StopBoard as Board, StopDeparture } from '@/lib/journeys';
+import { facilities } from '@/lib/facilities';
 import { MODE_BY_ID } from '@/lib/vehicles';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
+import { OnBoard } from './OnBoard';
 
 const REFRESH_EVERY = 30_000;
 const STOP_KEY = 'bealach:stop';
@@ -69,7 +72,7 @@ function useBoard(stop: string | null) {
   return { board, fetched, error, retry: load };
 }
 
-/** Bus stop search by name or the number on the pole, then the next buses from it. */
+/** Bus and Luas stop search by name or the number on the pole, then what's coming to it. */
 export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: (id: string) => void }) {
   const [stop, setStop] = useState<BusStop | null>(null);
   const [saved, setSaved] = useState<BusStop[]>([]);
@@ -101,7 +104,7 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
         <div className="commutes" role="group" aria-label="Saved stops">
           {saved.map((s) => (
             <button key={s.id} className="chip" aria-pressed={s.id === stop?.id} onClick={() => choose(s)}>
-              {s.name} <span className="muted">{s.code}</span>
+              {s.name} <span className="muted">{s.luas ? 'Luas' : s.code}</span>
             </button>
           ))}
         </div>
@@ -109,7 +112,7 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
 
       {!stop ? (
         <p className="muted planner-hint">
-          Type a stop’s name, or the number on the pole (it’s also on the real-time sign), to see the next buses.
+          Type a stop’s name, or the number on the pole (it’s also on the real-time sign), to see the next buses. Luas stops work too.
         </p>
       ) : (
         <>
@@ -124,13 +127,16 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
                     ? board.live
                       ? `Live, updated ${ago(fetched, now)}`
                       : 'Timetable only: live times unavailable'
-                    : 'Checking buses…'}
+                    : stop.luas
+                      ? 'Checking trams…'
+                      : 'Checking buses…'}
             </p>
             <button className="save" aria-pressed={isSaved} onClick={toggleSaved}>
               <Star size={14} strokeWidth={STROKE} aria-hidden fill={isSaved ? 'currentColor' : 'none'} />
               {isSaved ? 'Saved' : 'Save'}
             </button>
           </div>
+          {board?.message && <p className="stop-message">{board.message}</p>}
           <div className="list">
             {error && !board ? (
               <div className="state list-empty">
@@ -139,17 +145,31 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
                 </button>
               </div>
             ) : !board ? (
-              <p className="muted list-empty">Finding buses…</p>
+              <p className="muted list-empty">{stop.luas ? 'Finding trams…' : 'Finding buses…'}</p>
             ) : board.departures.length === 0 ? (
-              <p className="muted list-empty">No buses from this stop in the next 2 hours.</p>
+              <p className="muted list-empty">{stop.luas ? 'No trams forecast right now.' : 'No buses from this stop in the next 2 hours.'}</p>
             ) : (
-              <ul aria-label={`Next buses from ${board.stop.name}, stop ${board.stop.code}`}>
-                {board.departures.map((d) => (
-                  <DepartureRow key={`${d.route}-${d.scheduled}-${d.to}`} d={d} now={now} onShow={onShowVehicle} />
-                ))}
+              <ul aria-label={stop.luas ? `Next trams from ${board.stop.name}` : `Next buses from ${board.stop.name}, stop ${board.stop.code}`}>
+                {board.departures.map((d) =>
+                  d.luas ? (
+                    <TramRow key={`${d.direction}-${d.scheduled}-${d.to}`} d={d} now={now} />
+                  ) : (
+                    <DepartureRow key={`${d.route}-${d.scheduled}-${d.to}`} d={d} now={now} onShow={onShowVehicle} />
+                  ),
+                )}
               </ul>
             )}
+            {stop.luas && board && (
+              <div className="stop-foot">
+                <OnBoard list={facilities({ mode: 'luas', title: '' })} />
+              </div>
+            )}
             {board?.reliability && <Reliability r={board.reliability} />}
+            {board && (
+              <Link className="station-more stop-foot" href={`/board?stop=${encodeURIComponent(board.stop.id)}`}>
+                <Maximize size={12} strokeWidth={STROKE} aria-hidden /> Full-screen board
+              </Link>
+            )}
           </div>
         </>
       )}
@@ -192,6 +212,30 @@ function Reliability({ r }: { r: NonNullable<Board['reliability']> }) {
         })}
       </ul>
     </section>
+  );
+}
+
+/** Luas forecasts give minutes only, so those lead. */
+function TramRow({ d, now }: { d: StopDeparture; now: number }) {
+  const m = MODE_BY_ID.luas;
+  const Icon = MODE_ICONS.luas;
+  const mins = Math.max(0, Math.round((d.scheduled - now) / 60_000));
+  return (
+    <li>
+      <div className="row journey" style={{ '--mode': m.color } as React.CSSProperties}>
+        <span className="when">
+          <strong>{mins < 1 ? 'Due' : `${mins} min`}</strong>
+        </span>
+        <span className="row-icon" aria-hidden>
+          <Icon size={16} strokeWidth={STROKE} />
+        </span>
+        <span className="row-main">
+          <span className="row-title">{d.to}</span>
+          <span className="muted">{d.route} line</span>
+        </span>
+        <span className="delay stop-status">{d.direction}</span>
+      </div>
+    </li>
   );
 }
 
@@ -331,7 +375,7 @@ function StopPicker({ value, onChange }: { value: BusStop | null; onChange: (s: 
         }}
       />
       {open && (
-        <ul className="picker-list" id={`${id}-list`} role="listbox" aria-label="Bus stops">
+        <ul className="picker-list" id={`${id}-list`} role="listbox" aria-label="Stops">
           {options.map((s, i) => (
             <li
               key={s.id}

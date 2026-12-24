@@ -6,6 +6,8 @@ const config: NextConfig = {
   outputFileTracingIncludes: {
     '/api/stop': ['./data/stops.json'],
     '/api/stops': ['./data/stops.json'],
+    '/api/league': ['./data/stops.json'],
+    '/api/reliability': ['./data/stops.json'],
   },
   async headers() {
     return [

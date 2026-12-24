@@ -4,7 +4,7 @@ import { ntaFeed } from './nta';
 import type { Feed, Vehicle } from './vehicles';
 
 // NTA's GTFS-Realtime vehicle positions: Dublin Bus, Bus Éireann, Go-Ahead
-// and others. Luas isn't in this feed; see lib/luas.ts. Needs a free key from
+// and others. Luas isn't in this feed; see lib/luas.ts for its stop times. Needs a free key from
 // developer.nationaltransport.ie.
 
 // Built by scripts/update-routes.mjs; `to` is the usual destination per direction.

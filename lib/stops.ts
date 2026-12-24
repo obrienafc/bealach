@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { routeInfo, routeKey } from './buses';
 import type { BusStop, RouteReliability, StopBoard, StopDeparture } from './journeys';
-import { serviceDayStart } from './luas';
+import { luasBoard, searchLuas } from './luas';
 import { ntaFeed } from './nta';
 import { irishNow } from './plan';
+import { previousDay, serviceDayStart } from './time';
 import { RECORDER } from './train';
 
 // Bus stop search and departures. The timetable is data/stops.json, built by
@@ -91,7 +92,7 @@ async function load(): Promise<Index | null> {
   }
 }
 
-const index = () => (loading ??= load());
+export const index = () => (loading ??= load());
 
 export class StopError extends Error {
   constructor(
@@ -138,21 +139,17 @@ export async function searchStops(query: string, limit = 8): Promise<BusStop[]> 
     });
     found.push(...starts, ...rest);
   }
-  return found.slice(0, limit).map((i) => toStop(ix, i));
+  const luas = searchLuas(query, 3);
+  return [...luas, ...found.slice(0, limit - luas.length).map((i) => toStop(ix, i))];
 }
 
-function runsOn(s: Service, date: string) {
+export function runsOn(s: Service, date: string) {
   if (!s) return false;
   if (s.remove.includes(date)) return false;
   if (s.add.includes(date)) return true;
   if (date < s.from || date > s.to) return false;
   const dow = (new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8))).getUTCDay() + 6) % 7;
   return s.days[dow] === '1';
-}
-
-function previousDay(date: string) {
-  const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8) - 1));
-  return d.toISOString().slice(0, 10).replace(/-/g, '');
 }
 
 const seconds = (hms: string) => {
@@ -211,8 +208,13 @@ const MAX_DEPARTURES = 15;
 /** How long after a trip's first departure it may still be untracked before it's flagged. */
 const GHOST_GRACE = 5 * 60;
 
-/** Next departures from a stop, by stop number or GTFS stop ID. */
+/** Next departures from a stop, by stop number, GTFS stop ID or "luas:" and a Luas stop code. */
 export async function stopBoard(ref: string): Promise<StopBoard> {
+  if (ref.startsWith('luas:')) {
+    const board = await luasBoard(ref);
+    if (!board) throw new StopError(`No Luas stop ${ref.slice(5)}.`, 404);
+    return board;
+  }
   const ix = await index();
   if (!ix) throw new StopError('Bus stops aren’t available right now.', 503);
   const i = ix.byCode.get(ref) ?? ix.byId.get(ref);
@@ -287,6 +289,29 @@ const RELIABILITY_DAYS = 7;
 const MIN_TRIPS = 10;
 /** A trip only counts if the recorder sampled the feed at least this often while it ran. */
 const MIN_SAMPLES = 2;
+/** Whether the recorder read the feed often enough between two epoch seconds. `samples` is sorted. */
+export function sampler(samples: number[]) {
+  return (from: number, to: number) => {
+    let lo = 0;
+    let hi = samples.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (samples[mid] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo + MIN_SAMPLES <= samples.length && samples[lo + MIN_SAMPLES - 1] <= to;
+  };
+}
+
+/** One bus stop's reliability on its own, for the commute report. */
+export async function reliabilityAt(ref: string) {
+  const ix = await index();
+  const i = ix?.byCode.get(ref) ?? ix?.byId.get(ref);
+  if (!ix || i === undefined) throw new StopError(`No bus stop ${ref}.`, 404);
+  const s = ix.stopIndex.get(ix.t.stops[i][0]);
+  return { stop: toStop(ix, i), reliability: s === undefined ? undefined : await stopReliability(ix, s, irishNow().date) };
+}
+
 const reliabilityCache = new Map<number, { at: number; value: StopBoard['reliability'] }>();
 
 /**
@@ -313,19 +338,7 @@ async function stopReliability(ix: Index, s: number, today: string): Promise<Sto
   if (!res.ok) return undefined;
   const { seen, samples } = (await res.json()) as { seen: Record<string, string[]>; samples: number[] };
   const seenSets = Object.fromEntries(Object.entries(seen).map(([d, keys]) => [d, new Set(keys)]));
-  /** Samples taken between two epoch seconds. */
-  const sampledBetween = (from: number, to: number) => {
-    let lo = 0;
-    let hi = samples.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (samples[mid] < from) lo = mid + 1;
-      else hi = mid;
-    }
-    let n = 0;
-    for (let i = lo; i < samples.length && samples[i] <= to && n < MIN_SAMPLES; i++) n++;
-    return n;
-  };
+  const sampled = sampler(samples);
 
   const nowS = Date.now() / 1000;
   const byRoute = new Map<string, RouteReliability>();
@@ -344,7 +357,7 @@ async function stopReliability(ix: Index, s: number, today: string): Promise<Sto
           start += gap;
           const from = dayStart + start;
           const to = from + duration;
-          if (to > nowS || sampledBetween(from, to) < MIN_SAMPLES) continue;
+          if (to > nowS || !sampled(from, to)) continue;
           entry.expected++;
           if (seenSets[date]?.has(`${routeKey(routeId)}|${dir}|${start}`)) entry.tracked++;
         }
