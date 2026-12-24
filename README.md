@@ -99,6 +99,13 @@ signs on the platforms.
   direct trains due in time and checks each one's recorded arrivals at that
   station over two weeks. With few runs it leans on trains from the same
   starting station, and a train already running goes by its delay today.
+- **Diverted trains**: `data/diversions.json` lists the peak trains sent round
+  Drumcondra during bridge repairs. The timetable says on which days, so the
+  marks stop once it has them calling there again.
+- **Trains that left early**: Irish Rail's board can list a train after its
+  movements show it leaving. Those are flagged, and "Arrive by" skips them.
+- **Holiday notices** come from `data/rail-holidays.json`, one a day. It needs
+  new dates every December.
 - **Alert summaries** are optional. With an [OpenRouter](https://openrouter.ai)
   key in `OPENROUTER_API_KEY`, `lib/summary.ts` has a free model shorten long
   notices. A summary with a number that isn't in the notice is thrown away,

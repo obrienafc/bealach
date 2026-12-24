@@ -4,7 +4,7 @@ import { routeInfo, routeKey } from './buses';
 import type { ServiceAlert } from './journeys';
 import { ntaFeed } from './nta';
 import { summaries } from './summary';
-import { irishNow, shiftDate, STATIONS } from './plan';
+import { irishNow, STATIONS } from './plan';
 
 // Planned changes: diversions, closed stops, temporary timetables, holiday
 // hours. Operators publish them in NTA's GTFS-Realtime Alerts feed. It has no
@@ -68,27 +68,25 @@ const NAMES = STATIONS.map(([code, name]) => {
 });
 const stationsIn = (text: string) => NAMES.filter(([, re]) => re.test(text)).map(([code]) => code);
 
-function christmas(): ServiceAlert[] {
+/** Today's holiday notice alone: tomorrow's replaces it at midnight. */
+function holiday(): ServiceAlert[] {
   const { date } = irishNow();
-  if (date < holidays.from || date > holidays.to) return [];
-  // From yesterday's, since trains run past midnight.
-  const since = shiftDate(date, -1);
-  const days = Object.entries(holidays.days as Record<string, { text?: string }>);
-  const text = days.filter(([d, x]) => x.text && (d >= since || (d === '20261228' && since <= '20261230'))).map(([, x]) => x.text);
+  const today = (holidays.days as Record<string, { title: string; text: string }>)[date];
+  if (!today) return [];
   return [
     {
-      id: 'rail-holidays',
+      id: `rail-holiday-${date}`,
       mode: 'rail',
       kind: 'holiday',
-      title: holidays.title,
-      text: [...text, holidays.after].join('\n'),
+      title: today.title,
+      text: today.text,
       source: { label: 'Transport for Ireland', url: holidays.source },
     },
   ];
 }
 
-/** `partial` when NTA's feed didn't answer, leaving only the holiday notice. */
-export async function alerts(): Promise<{ alerts: ServiceAlert[]; partial?: true }> {
+/** `partial` when NTA's feed didn't answer, leaving only the holiday notice; `waiting` when summaries are still to be written. */
+export async function alerts(): Promise<{ alerts: ServiceAlert[]; partial?: true; waiting?: true }> {
   const feed = process.env.NTA_API_KEY ? await ntaFeed<Feed>('Alerts').catch(() => null) : null;
   const now = Date.now() / 1000;
   const found: ServiceAlert[] = [];
@@ -121,5 +119,9 @@ export async function alerts(): Promise<{ alerts: ServiceAlert[]; partial?: true
     });
   }
   const short = await summaries(found);
-  return { alerts: [...christmas(), ...found.map((a, i) => (short[i] ? { ...a, summary: short[i] } : a))], ...(!feed && { partial: true as const }) };
+  return {
+    alerts: [...holiday(), ...found.map((a, i) => (short.found[i] ? { ...a, summary: short.found[i] } : a))],
+    ...(!feed && { partial: true as const }),
+    ...(short.waiting && { waiting: true as const }),
+  };
 }

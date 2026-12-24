@@ -11,6 +11,7 @@ import { Alerts } from './Alerts';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
 import { OnBoard } from './OnBoard';
+import { RowNote } from './RowNote';
 import { StationPicker } from './StationPicker';
 
 const STATIONS = stationsJson as unknown as Station[];
@@ -201,7 +202,7 @@ export function StationBoard({
 function TrainRow({ t, mode, onShow }: { t: StationTrain; mode?: Mode; onShow: (code: string) => void }) {
   const m = MODE_BY_ID[mode ?? (t.dart ? 'dart' : /^A/.test(t.code) ? 'intercity' : 'commuter')];
   const Icon = MODE_ICONS[m.mode];
-  const status = delayText(t.late);
+  const status = t.gone ? null : delayText(t.late);
   const title = t.terminates ? `${m.label} from ${t.origin}` : `${m.label} to ${t.destination}`;
   const content = (
     <>
@@ -215,6 +216,8 @@ function TrainRow({ t, mode, onShow }: { t: StationTrain; mode?: Mode; onShow: (
       <span className="row-main">
         <span className="row-title">{title}</span>
         <span className="muted">{t.terminates ? 'Arrives and terminates here' : (t.status ?? `From ${t.origin}`)}</span>
+        {t.gone && <RowNote>May be gone: Irish Rail shows it past here</RowNote>}
+        {t.note && <RowNote>{t.note}</RowNote>}
       </span>
       <span className={`delay stop-status ${t.late >= 5 ? 'late' : ''}`}>{status}</span>
     </>
@@ -223,15 +226,15 @@ function TrainRow({ t, mode, onShow }: { t: StationTrain; mode?: Mode; onShow: (
     <li>
       {mode ? (
         <button
-          className="row journey"
+          className="row journey" data-gone={Boolean(t.gone)}
           onClick={() => onShow(t.code)}
           style={{ '--mode': m.color } as React.CSSProperties}
-          aria-label={`${t.expected} ${title}, ${status}. Show on map.`}
+          aria-label={`${t.expected} ${title}, ${status}.${t.gone ? ' May be gone: Irish Rail shows it past here.' : ''}${t.note ? ` ${t.note}.` : ''} Show on map.`}
         >
           {content}
         </button>
       ) : (
-        <div className="row journey" style={{ '--mode': m.color } as React.CSSProperties}>
+        <div className="row journey" data-gone={Boolean(t.gone)} style={{ '--mode': m.color } as React.CSSProperties}>
           {content}
         </div>
       )}

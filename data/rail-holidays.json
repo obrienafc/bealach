@@ -1,19 +1,15 @@
 {
   "source": "https://www.transportforireland.ie/christmas-services/",
   "checked": "2026-12-24",
-  "title": "Christmas and New Year trains",
-  "from": "20261221",
-  "to": "20270101",
   "days": {
-    "20261224": { "until": 1260, "text": "Christmas Eve, Thursday 24 December: last trains around 21:00." },
-    "20261225": { "like": null, "text": "Christmas Day, Friday 25 December: no trains." },
-    "20261226": { "like": null, "text": "St Stephen’s Day, Saturday 26 December: no trains." },
-    "20261227": { "text": "Sunday 27 December: Sunday timetable, with these cancelled: 06:50 Limerick to Ennis, 15:45 Westport to Heuston, 16:00 Connolly to Sligo, 17:05 Sligo to Connolly, 17:20 Limerick to Ballybrophy and 19:40 Ballybrophy to Limerick." },
-    "20261228": { "like": "20270102", "text": "Monday 28 to Wednesday 30 December: Saturday timetable, with fewer Intercity trains." },
-    "20261229": { "like": "20270102" },
-    "20261230": { "like": "20270102" },
-    "20261231": { "like": "20270102", "text": "New Year’s Eve, Thursday 31 December: Saturday timetable with some changes, plus late-night DART and Commuter trains from Dublin." },
-    "20270101": { "like": "20270103", "text": "New Year’s Day, Friday 1 January: Sunday timetable, with fewer Intercity trains." }
-  },
-  "after": "Normal service returns on Saturday 2 January."
+    "20261224": {"until": 1260, "title": "Christmas Eve: last trains around 21:00", "text": "Trains finish early tonight. There are none on Christmas Day or St Stephen’s Day, and they return on Sunday 27 December."},
+    "20261225": {"like": null, "title": "Christmas Day: no trains today", "text": "There are none tomorrow, St Stephen’s Day, either. Trains return on Sunday 27 December."},
+    "20261226": {"like": null, "title": "St Stephen’s Day: no trains today", "text": "Trains return tomorrow, Sunday 27 December."},
+    "20261227": {"title": "Some trains cancelled today, Sunday 27 December", "text": "Sunday timetable, without these trains:\n06:50 Limerick to Ennis\n15:45 Westport to Heuston\n16:00 Connolly to Sligo\n17:05 Sligo to Connolly\n17:20 Limerick to Ballybrophy\n19:40 Ballybrophy to Limerick"},
+    "20261228": {"like": "20270102", "title": "Saturday timetable today, Monday 28 December", "text": "Fewer Intercity trains than usual. The same applies until Wednesday 30 December."},
+    "20261229": {"like": "20270102", "title": "Saturday timetable today, Tuesday 29 December", "text": "Fewer Intercity trains than usual. The same applies tomorrow."},
+    "20261230": {"like": "20270102", "title": "Saturday timetable today, Wednesday 30 December", "text": "Fewer Intercity trains than usual."},
+    "20261231": {"like": "20270102", "title": "New Year’s Eve: Saturday timetable today", "text": "There are some changes, plus late-night DART and Commuter trains from Dublin."},
+    "20270101": {"like": "20270103", "title": "New Year’s Day: Sunday timetable today", "text": "Fewer Intercity trains than usual. Normal service returns tomorrow, Saturday 2 January."}
+  }
 }

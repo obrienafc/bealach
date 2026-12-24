@@ -29,7 +29,14 @@ export type Journey = {
   source: 'live' | 'estimate' | 'timetable';
   /** For timetable rows beyond the live window: "today" or "tomorrow". */
   day?: 'today' | 'tomorrow';
+  /** When Irish Rail recorded it leaving your station, though its board still lists it. */
+  left?: string;
+  /** Set on days it's diverted: what it misses. */
+  note?: string;
 };
+
+/** A train that normally makes this trip but is diverted today. */
+export type MissedTrain = { code: string; depart: string; departIn: number; destination: string; note: string };
 
 export type ItineraryLeg =
   | {
@@ -50,6 +57,8 @@ export type ItineraryLeg =
       late?: number;
       /** Times are from the train's live movements, not the timetable. */
       live: boolean;
+      /** When Irish Rail recorded it leaving, though it's still listed for later. */
+      left?: string;
       /** After a change: on how many recorded days you'd have caught this train. */
       odds?: { made: number; days: number };
     }
@@ -77,6 +86,8 @@ export type Plan = {
   journeys: Journey[];
   /** Next trains from the timetable when none are due in the live window. */
   later: Journey[];
+  /** Diverted today, so not going this way. */
+  missed: MissedTrain[];
   /** Journeys with a change, when there's no direct train or a change gets there sooner. */
   connections: Itinerary[];
 };
@@ -97,6 +108,10 @@ export type ArriveOption = {
   stopsBetween: number;
   /** Whose record this is: this train's, similar trains', its delay right now, or none. */
   basis: 'train' | 'similar' | 'live' | 'timetable';
+  /** When Irish Rail recorded it leaving, though it's still listed. */
+  left?: string;
+  /** Set on days it's diverted: what it misses. */
+  note?: string;
   runs: number;
   /** Of `runs`, how many got there by the time asked for. */
   inTime: number;
@@ -146,6 +161,8 @@ export type TrainDetail = {
   stops: TrainStop[];
   /** Recorded runs of this train code over the last four weeks. */
   history: { runs: number; onTime: number; short: number; since: string | null } | null;
+  /** Set when it's diverted today: what it misses. */
+  note?: string;
   updated: string;
 };
 
@@ -279,6 +296,10 @@ export type StationTrain = {
   late: number;
   terminates: boolean;
   dart: boolean;
+  /** It has already left here, though the board still lists it. */
+  gone?: boolean;
+  /** Set on days it's diverted: what it misses. */
+  note?: string;
   /** "Departed Tara Street", when Irish Rail says where it is. */
   status?: string;
 };
