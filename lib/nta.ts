@@ -6,7 +6,7 @@ import 'server-only';
 // requests, backs off when told to, and serves the last good copy meanwhile.
 // The CDN in front (see lib/respond.ts) absorbs visitor traffic on top.
 
-export type NtaFeed = 'Vehicles' | 'TripUpdates';
+export type NtaFeed = 'Vehicles' | 'TripUpdates' | 'Alerts';
 
 const BASE = 'https://api.nationaltransport.ie/gtfsr/v2/';
 
@@ -19,6 +19,8 @@ const MIN_INTERVAL: Record<NtaFeed, number> = {
   Vehicles: 45_000,
   // Delays change slowly, so trip updates can be older.
   TripUpdates: 90_000,
+  // Planned changes, posted days ahead.
+  Alerts: 15 * 60_000,
 };
 
 type Entry = { data: unknown; at: number };

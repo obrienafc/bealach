@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
 import type { Itinerary, Journey, Plan, Station } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
+import { Alerts } from './Alerts';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
 import { ServiceNotices } from './ServiceNotices';
@@ -251,6 +252,8 @@ export function Planner({
           How your commute did this week
         </Link>
       )}
+
+      <Alerts match={(a) => a.mode === 'rail'} first={(a) => Boolean(a.stations?.some((s) => s === from || s === to))} />
 
       <ServiceNotices
         stations={[from, to].filter((s): s is string => Boolean(s))}

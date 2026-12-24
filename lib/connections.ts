@@ -53,7 +53,7 @@ function timetable(today: string) {
   ] as const) {
     for (const [code, runs] of Object.entries(RAIL.trains)) {
       for (const [service, p, start] of runs) {
-        if (!runsOn(service, date)) continue;
+        if (!runsOn(service, date, start)) continue;
         const pattern = RAIL.patterns[p];
         const times = pattern.at.map((t) => start + t + offset);
         const id = trips.push({ code, date, stops: pattern.stops, times }) - 1;

@@ -133,6 +133,26 @@ export type Notice =
     }
   | { kind: 'line'; mode: import('./vehicles').Mode; title: string; text: string };
 
+/** A planned change: a diversion, closed stop, temporary timetable or holiday hours. */
+export type ServiceAlert = {
+  id: string;
+  mode: 'rail' | 'luas' | 'bus';
+  /** Sets its colour and icon. */
+  kind: 'closed' | 'changed' | 'holiday' | 'info';
+  title: string;
+  /** A short AI summary of a long notice. */
+  summary?: string;
+  /** One paragraph per line. */
+  text: string;
+  /** Codes of the stations it names. */
+  stations?: string[];
+  /** Bus routes it covers, as "operator|route". */
+  routes?: string[];
+  /** IDs of the bus stops it covers. */
+  stops?: string[];
+  source?: { label: string; url: string };
+};
+
 export type Notices = { notices: Notice[]; running: number; updated: string };
 
 /** One bus, from the fleet snapshot in data/fleet.json (bustimes.org contributors). */

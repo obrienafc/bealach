@@ -122,7 +122,10 @@ export function Bealach({ busesEnabled }: { busesEnabled: boolean }) {
     () =>
       wide
         ? { top: 40, bottom: 40, left: 480, right: selected ? 400 : 40 }
-        : { top: 220, bottom: selected ? 320 : 40, left: 24, right: 24 },
+        : // On a phone an open card is a sheet over the bottom 68% (see .card).
+          selected
+          ? { top: 112, bottom: Math.round(innerHeight * 0.68) + 8, left: 24, right: 24 }
+          : { top: 220, bottom: 40, left: 24, right: 24 },
     [wide, Boolean(selected)], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -456,6 +459,10 @@ function VehicleCard({
       </div>
 
       {delay && <p className={`card-delay ${(v.delay ?? 0) >= 5 ? 'late' : ''}`}>{delay}</p>}
+      <button className="button" aria-pressed={follow} onClick={onFollow}>
+        <Crosshair size={16} strokeWidth={STROKE} aria-hidden />
+        {follow ? 'Following' : 'Follow on map'}
+      </button>
       <OnBoard list={busId ? (bus ? busFacilities(bus) : null) : facilities(v)} />
 
       <dl className="facts">
@@ -526,11 +533,6 @@ function VehicleCard({
           contributors, as of {bus.updated}.
         </p>
       )}
-
-      <button className="button" aria-pressed={follow} onClick={onFollow}>
-        <Crosshair size={16} strokeWidth={STROKE} aria-hidden />
-        {follow ? 'Following' : 'Follow on map'}
-      </button>
     </aside>
   );
 }

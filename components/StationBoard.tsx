@@ -7,6 +7,7 @@ import stationsJson from '@/data/stations.json';
 import { stationFacilities } from '@/lib/facilities';
 import type { Station, StationBoard as Board, StationTrain } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
+import { Alerts } from './Alerts';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
 import { OnBoard } from './OnBoard';
@@ -142,6 +143,7 @@ export function StationBoard({
               </figcaption>
             </figure>
           )}
+          <Alerts match={(a) => a.mode === 'rail' && (!a.stations || a.stations.includes(station[0]))} />
           {facilities && <OnBoard list={facilities} label="At the station" />}
           {board?.page && (
             <a className="station-more" href={board.page} target="_blank" rel="noreferrer">
