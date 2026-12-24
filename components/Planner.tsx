@@ -1,12 +1,13 @@
 'use client';
 
-import { ArrowUpDown, LocateFixed, RefreshCw, Star } from 'lucide-react';
+import { ArrowUpDown, Clock, Flag, LocateFixed, RefreshCw, Star } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import stationsJson from '@/data/stations.json';
 import type { Itinerary, Journey, Plan, Station } from '@/lib/journeys';
 import { MODE_BY_ID, type Mode } from '@/lib/vehicles';
 import { Alerts } from './Alerts';
+import { ArriveBy } from './ArriveBy';
 import { ago, delayText, inMinutes } from './format';
 import { MODE_ICONS, STROKE } from './icons';
 import { ServiceNotices } from './ServiceNotices';
@@ -118,6 +119,7 @@ export function Planner({
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [commutes, setCommutes] = useState<Commute[]>([]);
+  const [when, setWhen] = useState<'now' | 'by'>('now');
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
   const ready = useRef(false);
@@ -149,7 +151,7 @@ export function Planner({
     ready.current = true;
   }, []);
 
-  const { plan, fetched, loading, error, retry } = usePlan(from, to);
+  const { plan, fetched, loading, error, retry } = usePlan(when === 'now' ? from : null, to);
   const fromStation = from ? (BY_CODE.get(from) ?? null) : null;
   const toStation = to ? (BY_CODE.get(to) ?? null) : null;
   const saved = from && to ? commutes.find((c) => samePair(c, from, to)) : undefined;
@@ -219,6 +221,16 @@ export function Planner({
           <ArrowUpDown size={16} strokeWidth={STROKE} aria-hidden />
         </button>
       </div>
+      {from && to && from !== to && (
+        <div className="segmented" role="radiogroup" aria-label="When">
+          <button role="radio" aria-checked={when === 'now'} onClick={() => setWhen('now')}>
+            <Clock size={14} strokeWidth={STROKE} aria-hidden /> Leave now
+          </button>
+          <button role="radio" aria-checked={when === 'by'} onClick={() => setWhen('by')}>
+            <Flag size={14} strokeWidth={STROKE} aria-hidden /> Arrive by
+          </button>
+        </div>
+      )}
       {locateError && <p className="field-error">{locateError}</p>}
 
       {/* With one saved journey that's already showing, the Save button says enough. */}
@@ -261,7 +273,9 @@ export function Planner({
         onShowTrain={onShowTrain}
       />
 
-      {from && to && from !== to ? (
+      {from && to && from !== to && when === 'by' ? (
+        <ArriveBy from={from} to={to} toName={toStation?.[1] ?? to} modeOf={modeOf} />
+      ) : from && to && from !== to ? (
         <Results
           plan={plan}
           fetched={fetched}

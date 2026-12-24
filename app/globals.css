@@ -1397,6 +1397,54 @@ button.leg-button:hover {
   right: calc(22rem + 2 * var(--s4) - 10px);
 }
 
+/* ---------- Arrive by ---------- */
+
+.arrive-by {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.arrive-by label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.arrive-by input,
+.arrive-by select {
+  min-height: 3rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.arrive-by input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.arrive-by option {
+  background: var(--bg);
+}
+.journey[data-pick='true'] {
+  background: var(--fill);
+  margin: 0 calc(-1 * var(--s3));
+  padding-inline: var(--s3);
+  width: auto;
+}
+/* The reasons matter more here than keeping rows to one height. */
+.arrive-list .row-main > span {
+  overflow: visible;
+  white-space: normal;
+}
+.arrive-note {
+  padding: var(--s3) 0;
+  font-size: var(--t-caption);
+}
+
 /* ---------- Links to the other pages ---------- */
 
 .more {
@@ -1842,8 +1890,8 @@ a.button {
   .stop::after {
     top: calc(0.625rem + 0.45em);
   }
-  /* An open notice needs the room these take. */
-  .panel:has(.alert[open]) > :is(.more, .credits) {
+  /* An open notice and "Arrive by" need the room these take. */
+  .panel:is(:has(.alert[open]), :has(.arrive-by)) > :is(.more, .credits) {
     display: none;
   }
   /* With a vehicle open, the filters would only peek out above it. */

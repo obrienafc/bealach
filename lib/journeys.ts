@@ -81,6 +81,38 @@ export type Plan = {
   connections: Itinerary[];
 };
 
+/** A train due by the time you need to be there. */
+export type ArriveOption = {
+  code: string;
+  dart: boolean;
+  origin: string;
+  destination: string;
+  /** Timetabled, "HH:MM". */
+  depart: string;
+  due: string;
+  /** `due` plus `late`. */
+  expected: string;
+  /** Minutes it's usually late there, or is now if it's running. Null with nothing recorded. */
+  late: number | null;
+  stopsBetween: number;
+  /** Whose record this is: this train's, similar trains', its delay right now, or none. */
+  basis: 'train' | 'similar' | 'live' | 'timetable';
+  runs: number;
+  /** Of `runs`, how many got there by the time asked for. */
+  inTime: number;
+  reliable: boolean;
+};
+
+export type ArriveBy = {
+  from: string;
+  to: string;
+  /** Whether any direct train runs that day. */
+  direct: boolean;
+  /** Code of the train to get. */
+  best: string | null;
+  options: ArriveOption[];
+};
+
 /** Irish Rail code, name, lat, lon, other names. Built by scripts/update-rail.mjs. */
 export type Station = [code: string, name: string, lat: number, lon: number, aliases: string[]];
 

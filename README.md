@@ -25,6 +25,8 @@ Luas stops.
   and a warning when a delay makes a connection tight.
 - **Service changes:** diversions, closed stops, temporary timetables and
   holiday hours, on the journeys, stations and stops they affect.
+- **Arrive by.** Say when you need to be there and Bealach picks the last
+  train that can be relied on, from how late each one usually is at your stop.
 - **Odds of making a change.** Each change says on how many recorded days
   you'd have caught the second train.
 - **Bus and Luas stops** by name or stop number, with live times.
@@ -93,6 +95,10 @@ signs on the platforms.
   no Christmas notice for trains, and the national timetable shows normal
   trains right through it, so `data/rail-holidays.json` (typed in from TFI's
   page) supplies the notice and corrects the timetable. Update it each year.
+- **`/api/arrive?from=MYNTH&to=DCDRA&date=2026-12-24&by=09:00`** takes the
+  direct trains due in time and checks each one's recorded arrivals at that
+  station over two weeks. With few runs it leans on trains from the same
+  starting station, and a train already running goes by its delay today.
 - **Alert summaries** are optional. With an [OpenRouter](https://openrouter.ai)
   key in `OPENROUTER_API_KEY`, `lib/summary.ts` has a free model shorten long
   notices. A summary with a number that isn't in the notice is thrown away,
