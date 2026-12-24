@@ -187,7 +187,8 @@ export type LuasBrief = {
   title: string;
   intro?: string;
   /** "From Tallaght", "05:30 – 20:00". */
-  rows: [label: string, times: string][];
+  inbound: [label: string, times: string][];
+  outbound: [label: string, times: string][];
   /** The day after, in a line. */
   next?: string;
 };

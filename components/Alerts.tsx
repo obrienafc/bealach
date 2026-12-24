@@ -53,16 +53,8 @@ export function Alerts({
               {brief ? (
                 <>
                   {brief.intro && <p>{brief.intro}</p>}
-                  {brief.rows.length > 0 && (
-                    <dl className="alert-times">
-                      {brief.rows.map(([label, times]) => (
-                        <div key={label}>
-                          <dt>{label}</dt>
-                          <dd>{times}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
+                  <LuasTimes heading="Inbound" rows={brief.inbound} />
+                  <LuasTimes heading="Outbound" rows={brief.outbound} />
                   {brief.next && <p>{brief.next}</p>}
                   <details className="alert-full">
                     <summary>Full notice, both lines</summary>
@@ -94,5 +86,23 @@ export function Alerts({
         );
       })}
     </section>
+  );
+}
+
+/** One direction's trams from each end of a Luas line. */
+function LuasTimes({ heading, rows }: { heading: string; rows: [label: string, times: string][] }) {
+  if (!rows.length) return null;
+  return (
+    <div>
+      <p className="alert-direction">{heading}</p>
+      <dl className="alert-times">
+        {rows.map(([label, times]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{times}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

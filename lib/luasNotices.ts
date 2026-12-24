@@ -10,6 +10,14 @@ type Briefs = Record<Line, LuasBrief>;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const LINE_OF: Record<string, Line> = { tallaght: 'Red', saggart: 'Red', 'the point': 'Red', 'brides glen': 'Green', broombridge: 'Green' };
 const STOP = 'Tallaght|Saggart|The Point|Brides Glen|Broombridge';
+/** Trams from here run outbound, as Luas's live times put it; from the other ends, inbound. */
+const OUTBOUND = /^(?:The Point|Broombridge)$/i;
+type Run = { from: string; to?: string; times: string };
+/** Under a direction's heading the far end is enough: "To Saggart", or "From Saggart" coming in. */
+const byDirection = (runs: Run[]): Pick<LuasBrief, 'inbound' | 'outbound'> => ({
+  inbound: runs.filter((r) => !OUTBOUND.test(r.from)).map((r) => [`From ${r.from}`, r.times]),
+  outbound: runs.filter((r) => OUTBOUND.test(r.from)).map((r) => [r.to ? `To ${r.to}` : `From ${r.from}`, r.times]),
+});
 const HOLIDAY = /Christmas (?:Eve|Day)|St\.? Stephen.s Day|New Year.s (?:Eve|Day)/;
 
 /** Notices give no year, so take the one that puts the date nearest today (YYYYMMDD). */
@@ -40,7 +48,7 @@ const headline = (s: string) =>
 
 /** Opening hours by day: "Christmas Eve Thursday 24 December: Services end at 20:00 Tallaght Eastbound 05:30 – 20:00 …" */
 function hours(text: string, today: string): Briefs | 'over' | null {
-  type Day = { dates: string[]; name?: string; head: string; rows: Record<Line, [string, string][]> };
+  type Day = { dates: string[]; name?: string; head: string; rows: Record<Line, Run[]> };
   const days: Day[] = [];
   const row = new RegExp(`(${STOP}) (?:East|West|North|South)bound(?: ?[/–-] ?(${STOP}))? (\\d{1,2}:\\d{2}) ?[–-] ?(\\d{1,2}:\\d{2})`, 'gi');
   for (const l of text.split('\n')) {
@@ -52,7 +60,7 @@ function hours(text: string, today: string): Briefs | 'over' | null {
     let first = rest.length;
     for (const m of rest.matchAll(row)) {
       first = Math.min(first, m.index);
-      rows[LINE_OF[m[1].toLowerCase()]].push([m[2] ? `${m[1]} to ${m[2]}` : `From ${m[1]}`, `${time(m[3])} – ${time(m[4])}`]);
+      rows[LINE_OF[m[1].toLowerCase()]].push({ from: m[1], to: m[2], times: `${time(m[3])} – ${time(m[4])}` });
     }
     days.push({ dates, name: HOLIDAY.exec(when)?.[0], head: headline(rest.slice(0, first)), rows });
   }
@@ -65,8 +73,8 @@ function hours(text: string, today: string): Briefs | 'over' | null {
   const after = on(next(date));
   const brief = (line: Line): LuasBrief => ({
     title: `${day.name ?? fullDay(date)}: ${day.head}`,
-    ...(day.rows[line].length && { intro: `${line} Line, first and last trams from the end of the line` }),
-    rows: day.rows[line],
+    ...(day.rows[line].length && { intro: `${line} Line, first and last trams from each terminus` }),
+    ...byDirection(day.rows[line]),
     ...(after && { next: `${date === today ? 'Tomorrow' : 'The day after'}, ${after.name ?? fullDay(next(date))}: ${after.head}.` }),
   });
   return { Red: brief('Red'), Green: brief('Green') };
@@ -75,13 +83,13 @@ function hours(text: string, today: string): Briefs | 'over' | null {
 /** Night Luas: "Westbound from The Point to Tallaght Night Luas on Thu 31 Dec at 01:00, 02:00 & 03:00 …" */
 function night(text: string, today: string): Briefs | 'over' | null {
   const heads = [...text.matchAll(new RegExp(`(?:East|West|North|South)bound from (${STOP}) to (${STOP})`, 'gi'))];
-  const found: { date: string; line: Line; row: [string, string] }[] = [];
+  const found: { date: string; line: Line; run: Run }[] = [];
   heads.forEach((h, k) => {
     const part = text.slice(h.index, heads[k + 1]?.index);
     for (const m of part.matchAll(/Night Luas on \w{3} (\d{1,2}) (\w{3}) (?:at ((?:\d{2}:\d{2}[, &]*)+)|(every \d+ mins from \d{2}:\d{2} to \d{2}:\d{2}))/g)) {
       const date = dated(m[1], m[2], today);
       const times = m[3] ? m[3].trim().replace(/ & /, ', ') : m[4].replace(/^every (\d+) mins from (\S+) to (\S+)/, '$2 – $3, every $1 min');
-      if (date) found.push({ date, line: LINE_OF[h[1].toLowerCase()], row: [`${h[1]} to ${h[2]}`, times] });
+      if (date) found.push({ date, line: LINE_OF[h[1].toLowerCase()], run: { from: h[1], to: h[2], times } });
     }
   });
   if (!found.length) return null;
@@ -89,8 +97,8 @@ function night(text: string, today: string): Briefs | 'over' | null {
   if (!date) return 'over';
   const brief = (line: Line): LuasBrief => ({
     title: `Night Luas: ${fullDay(date)}`,
-    intro: `${line} Line, ${named(next(date), { weekday: 'long' })} morning, from the end of the line`,
-    rows: found.filter((f) => f.date === date && f.line === line).map((f) => f.row),
+    intro: `${line} Line, ${named(next(date), { weekday: 'long' })} morning, times from each terminus`,
+    ...byDirection(found.filter((f) => f.date === date && f.line === line).map((f) => f.run)),
   });
   return { Red: brief('Red'), Green: brief('Green') };
 }
