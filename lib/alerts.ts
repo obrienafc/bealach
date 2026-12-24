@@ -2,6 +2,7 @@ import 'server-only';
 import holidays from '@/data/rail-holidays.json';
 import { routeInfo, routeKey } from './buses';
 import type { ServiceAlert } from './journeys';
+import { luasBriefs, onlyLine } from './luasNotices';
 import { ntaFeed } from './nta';
 import { summaries } from './summary';
 import { irishNow, STATIONS } from './plan';
@@ -108,17 +109,23 @@ export async function alerts(): Promise<{ alerts: ServiceAlert[]; partial?: true
         }),
       ),
     ];
+    const text = lines(raw);
+    const today = irishNow();
+    const briefs = mode === 'luas' ? luasBriefs(title, text, today.date, today.minutes) : null;
+    if (briefs === 'over') continue;
     found.push({
       id,
       mode,
       kind: kindOf(title, raw),
       title,
-      text: lines(raw),
+      text,
+      ...(briefs && { briefs }),
+      ...(mode === 'luas' && { line: onlyLine(`${title} ${raw}`) }),
       ...(mode === 'rail' && { stations: stationsIn(`${title} ${raw}`) }),
       ...(mode === 'bus' && { routes, stops: about.flatMap((e) => (e.stop_id ? [e.stop_id] : [])) }),
     });
   }
-  const short = await summaries(found);
+  const short = await summaries(found.map((a) => (a.briefs ? { title: a.title, text: '' } : a)));
   return {
     alerts: [...holiday(), ...found.map((a, i) => (short.found[i] ? { ...a, summary: short.found[i] } : a))],
     ...(!feed && { partial: true as const }),

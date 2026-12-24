@@ -138,9 +138,10 @@ export function StopBoard({ now, onShowVehicle }: { now: number; onShowVehicle: 
             </button>
           </div>
           <Alerts
+            line={stop.luas}
             match={(a) =>
               stop.luas
-                ? a.mode === 'luas'
+                ? a.mode === 'luas' && (!a.line || a.line === stop.luas)
                 : Boolean(
                     a.stops?.includes(stop.id) ||
                       board?.departures.some((d) => a.routes?.includes(`${d.operator}|${d.route}`)),

@@ -1277,6 +1277,28 @@ button.leg-button:hover {
 .alert-by {
   color: var(--text-2);
 }
+/* A day's Luas times fit without scrolling; the full notice doesn't. */
+.alert-text:has(.alert-times):not(:has(.alert-full[open])) {
+  max-height: none;
+}
+.alert-direction {
+  font-weight: 600;
+}
+.alert-times {
+  margin: 0;
+  font-size: var(--t-callout);
+}
+.alert-times > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s1) 0;
+}
+.alert-times dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .alert-full > summary {
   width: fit-content;
   padding: var(--s1) 0;
