@@ -1,5 +1,6 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
+import { after } from 'next/server';
 
 // Two-line summaries of long operator notices, from a free model on
 // OpenRouter. Off without OPENROUTER_API_KEY. Free models allow 50 requests a
@@ -9,12 +10,15 @@ import { unstable_cache } from 'next/cache';
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 /** Tried in order. Every one is ":free", so a fallback can never be billed. */
 const MODELS = ['google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free', 'z-ai/glm-5.3:free'];
+/** OpenRouter's pick of whichever free model is up, for when those are all busy. */
+const ANY_FREE = 'openrouter/free';
 /** Shorter notices are quick enough to read. */
 const LONG = 280;
 const MAX_LENGTH = 320;
 /** New summaries per refresh, so one busy day of notices can't use up the limit. */
-const PER_REFRESH = 4;
-const BACK_OFF = 60 * 60_000;
+const PER_REFRESH = 3;
+/** Free models are often busy for a few minutes. */
+const BACK_OFF = 10 * 60_000;
 
 const PROMPT = `You summarise Irish public transport notices for passengers.
 Write one or two plain sentences, 45 words at most: what changes, who it affects, and until when.
@@ -28,24 +32,29 @@ export function faithful(summary: string, notice: string) {
   return numbers(summary).every((n) => known.has(n));
 }
 
-/** The summary, or null if the model's answer can't be used. Throws if there was no answer. */
-async function summarise(title: string, text: string): Promise<string | null> {
-  const res = await fetch(ENDPOINT, {
+const ask = (which: { models: string[] } | { model: string }, title: string, text: string) =>
+  fetch(ENDPOINT, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      models: MODELS,
+      ...which,
       temperature: 0,
-      max_tokens: 1000,
+      // Some free models think first, and that counts.
+      max_tokens: 2000,
       messages: [
         { role: 'system', content: PROMPT },
         { role: 'user', content: `${title}\n\n${text}` },
       ],
     }),
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(25_000),
     cache: 'no-store',
   });
-  if (!res.ok) throw new Error(`OpenRouter returned ${res.status}`);
+
+/** The summary, or null if the model's answer can't be used. Throws if there was no answer. */
+async function summarise(title: string, text: string): Promise<string | null> {
+  let res = await ask({ models: MODELS }, title, text);
+  if (res.status === 429 || res.status >= 500) res = await ask({ model: ANY_FREE }, title, text);
+  if (!res.ok) throw new Error(`OpenRouter returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
   const summary = (body.choices?.[0]?.message?.content ?? '').replace(/\s+/g, ' ').trim();
   if (!summary) throw new Error('OpenRouter sent an empty answer');
@@ -66,23 +75,40 @@ const kept = unstable_cache(
   { revalidate: 60 * 86_400 },
 );
 
-/** Summaries by position; undefined for short notices and any not ready yet. */
+/**
+ * Summaries by position; undefined for short notices and any not written yet.
+ * Missing ones are written after the response, ready for the next refresh.
+ */
 export async function summaries(notices: { title: string; text: string }[]): Promise<(string | undefined)[]> {
   if (!process.env.OPENROUTER_API_KEY) return notices.map(() => undefined);
-  budget = PER_REFRESH;
-  return Promise.all(
-    notices.map(async ({ title, text }) => {
-      if (text.length < LONG) return undefined;
+  budget = 0; // only what's kept
+  const missing: { title: string; text: string }[] = [];
+  const found = await Promise.all(
+    notices.map(async (n) => {
+      if (n.text.length < LONG) return undefined;
       try {
-        return (await kept(title, text)) ?? undefined;
-      } catch (err) {
-        const message = (err as Error).message;
-        if (message !== 'later') {
-          pausedUntil = Date.now() + BACK_OFF;
-          console.warn(`Alert summaries paused for an hour: ${message}`);
-        }
+        return (await kept(n.title, n.text)) ?? undefined;
+      } catch {
+        missing.push(n);
         return undefined;
       }
     }),
   );
+  if (missing.length && Date.now() >= pausedUntil) after(() => write(missing));
+  return found;
+}
+
+/** One at a time: free models refuse a burst. */
+async function write(missing: { title: string; text: string }[]) {
+  for (const { title, text } of missing.slice(0, PER_REFRESH)) {
+    budget = 1;
+    try {
+      await kept(title, text);
+    } catch (err) {
+      if ((err as Error).message === 'later') continue;
+      pausedUntil = Date.now() + BACK_OFF;
+      console.warn(`Alert summaries paused for 10 minutes: ${(err as Error).message}`);
+      return;
+    }
+  }
 }
