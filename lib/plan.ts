@@ -1,5 +1,6 @@
 import 'server-only';
 import { XMLParser } from 'fast-xml-parser';
+import holidays from '@/data/rail-holidays.json';
 import railJson from '@/data/rail.json';
 import stationsJson from '@/data/stations.json';
 import { connections } from './connections';
@@ -89,7 +90,19 @@ function boardDate(s: string) {
   return m ? `${y}${String(m).padStart(2, '0')}${d.padStart(2, '0')}` : null;
 }
 
-export function runsOn(service: string, date: string) {
+type Holiday = { like?: string | null; until?: number };
+const HOLIDAYS = holidays.days as Record<string, Holiday>;
+
+/**
+ * Does this service run on `date`? The national timetable has normal trains
+ * all through Christmas, so data/rail-holidays.json says which days have none,
+ * run another day's timetable, or stop early (for a train starting at `start`).
+ */
+export function runsOn(service: string, date: string, start = 0): boolean {
+  const holiday = HOLIDAYS[date];
+  if (holiday?.like === null) return false;
+  if (holiday?.until !== undefined && start > holiday.until) return false;
+  if (holiday?.like) return runsOn(service, holiday.like, start);
   const ex = RAIL.exceptions[date];
   if (ex?.[1].includes(service)) return false;
   if (ex?.[0].includes(service)) return true;
@@ -239,7 +252,7 @@ function timetableNext(from: string, to: string, limit: number, skip: Set<string
         const i = pattern.stops.indexOf(from);
         if (i < 0) continue;
         const j = pattern.stops.indexOf(to, i + 1);
-        if (j < 0 || skip.has(code) || !runsOn(service, d.date)) continue;
+        if (j < 0 || skip.has(code) || !runsOn(service, d.date, start)) continue;
         const dep = start + pattern.at[i] + d.offset;
         if (dep < now + WINDOW_MINS - 15) continue;
         const arr = start + pattern.at[j] + d.offset;

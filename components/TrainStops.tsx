@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { REFUND_AFTER } from '@/lib/insights';
 import type { TrainDetail, TrainStop } from '@/lib/journeys';
 
@@ -11,8 +11,7 @@ const EVERY = 30_000;
 export function TrainStops({ code }: { code: string }) {
   const [detail, setDetail] = useState<TrainDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const list = useRef<HTMLOListElement>(null);
-  const scrolled = useRef<string | null>(null);
+  const [all, setAll] = useState(false);
 
   useEffect(() => {
     let stop = false;
@@ -20,6 +19,7 @@ export function TrainStops({ code }: { code: string }) {
     const controller = new AbortController();
     setDetail(null);
     setError(null);
+    setAll(false);
     async function load() {
       try {
         const res = await fetch(`/api/train?code=${encodeURIComponent(code)}`, { signal: controller.signal });
@@ -43,26 +43,27 @@ export function TrainStops({ code }: { code: string }) {
     };
   }, [code]);
 
-  // Bring the train's position into view once per train, not on every refresh.
-  useEffect(() => {
-    if (!detail || scrolled.current === code) return;
-    scrolled.current = code;
-    list.current?.querySelector('[data-next="true"]')?.scrollIntoView({ block: 'center' });
-  }, [detail, code]);
-
   if (error && !detail) return <p className="card-note">{error}</p>;
   if (!detail) return <p className="card-note">Loading stops…</p>;
 
   const next = detail.stops.findIndex((s) => !s.passed);
+  // Start at the stop it last left; the ones before are a tap away.
+  const earlier = Math.max(0, (next < 0 ? detail.stops.length : next) - 1);
+  const from = all || earlier < 2 ? 0 : earlier;
   const h = detail.history;
   const [first, end] = [detail.stops[0], detail.stops[detail.stops.length - 1]];
   const lateAtEnd = (end?.passed ? end.late : end?.estimateLate) ?? 0;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin' }).format(new Date());
   return (
     <section className="stops" aria-label={`Stops for ${code}`}>
-      <ol className="stop-list" ref={list}>
-        {detail.stops.map((s, i) => (
-          <StopRow key={`${s.code}-${i}`} stop={s} next={i === next} />
+      {from > 0 && (
+        <button className="link" onClick={() => setAll(true)}>
+          Show {from} earlier stops
+        </button>
+      )}
+      <ol className="stop-list">
+        {detail.stops.slice(from).map((s, i) => (
+          <StopRow key={`${s.code}-${from + i}`} stop={s} next={from + i === next} />
         ))}
       </ol>
       {lateAtEnd >= REFUND_AFTER && (
